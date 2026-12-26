@@ -1,0 +1,6 @@
+{
+  "schema": "oasis-preswap-trace-v1",
+  "source": "deterministic replay fixture; no public-chain submission",
+  "broadcast_confirmation_ms": 120.0,
+  "claim_refund_ms": 80.0
+}

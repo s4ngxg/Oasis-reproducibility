@@ -4,7 +4,24 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 PARENT=$(dirname "$ROOT")
 BASE=$(basename "$ROOT")
-OUTPUT=${1:-"$PARENT/$BASE-source.tar.gz"}
+MANIFEST_OUTPUT=""
+if [[ ${1:-} == --refresh-manifest ]]; then
+  MANIFEST_OUTPUT=${2:-"$ROOT/SOURCE_SHA256SUMS.txt"}
+  case "$MANIFEST_OUTPUT" in
+    /*) ;;
+    *) MANIFEST_OUTPUT="$PWD/$MANIFEST_OUTPUT" ;;
+  esac
+  MANIFEST_OUTPUT=$(realpath -m -- "$MANIFEST_OUTPUT")
+  # An alternate output inside the tree would become a source input itself.
+  if [[ $MANIFEST_OUTPUT == "$ROOT"/* &&
+        $MANIFEST_OUTPUT != "$ROOT/SOURCE_SHA256SUMS.txt" ]]; then
+    echo "error: alternate manifest output must be outside the repository" >&2
+    exit 1
+  fi
+  OUTPUT="${TMPDIR:-/tmp}/oasis-source-manifest.tar.gz"
+else
+  OUTPUT=${1:-"$PARENT/$BASE-source.tar.gz"}
+fi
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-0}
 if [[ ! $SOURCE_DATE_EPOCH =~ ^[0-9]+$ ]]; then
   echo "error: SOURCE_DATE_EPOCH must be a nonnegative integer" >&2
@@ -50,6 +67,7 @@ tar \
   --exclude="$BASE/vendor/oasis-linear/build" \
   --exclude="$BASE/vendor/oasis-linear/bin" \
   --exclude='__pycache__' \
+  --exclude='node_modules' \
   --exclude='*.pyc' \
   --sort=name \
   --mtime="@$SOURCE_DATE_EPOCH" \
@@ -72,6 +90,14 @@ if [[ -n $UNEXPECTED_KEYS ]]; then
   rm -f "$TEMPORARY"
   exit 1
 fi
+
+if [[ -n $MANIFEST_OUTPUT ]]; then
+  python3 "$ROOT/scripts/source_archive_manifest.py" "$TEMPORARY" \
+    --root "$BASE" --write "$MANIFEST_OUTPUT"
+  exit 0
+fi
+
+python3 "$ROOT/scripts/source_archive_manifest.py" "$TEMPORARY" --root "$BASE"
 
 mv "$TEMPORARY" "$OUTPUT"
 (cd "$(dirname "$OUTPUT")" && \

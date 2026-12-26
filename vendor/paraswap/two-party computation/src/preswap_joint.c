@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -463,6 +464,17 @@ int bench_decode_invalid_indices(const uint8_t *encoded,
 
 static int message_digest(const bench_options_t *options, unsigned ordinal,
                           uint8_t out[BENCH_DIGEST_BYTES]) {
+  if (options->host_message_digests[0]) {
+    /* Local host adapter format: exactly count raw 32-byte digests in order. */
+    FILE *input = fopen(options->host_message_digests, "rb");
+    int valid = input != NULL && ordinal < options->count;
+    if (valid) valid = fseek(input, 0, SEEK_END) == 0 &&
+        ftell(input) == (long) options->count * BENCH_DIGEST_BYTES &&
+        fseek(input, (long) ordinal * BENCH_DIGEST_BYTES, SEEK_SET) == 0 &&
+        fread(out, 1, BENCH_DIGEST_BYTES, input) == BENCH_DIGEST_BYTES;
+    if (input != NULL) fclose(input);
+    return valid ? RLC_OK : RLC_ERR;
+  }
   uint8_t pair[8];
   uint8_t item[4];
   uint8_t type = ordinal < options->context_participants ? 1 : 2;
@@ -749,11 +761,11 @@ const uint8_t *bench_active_sid(const bench_transcript_t *transcript,
 
 static int pedersen_generator(ec_t generator) {
   static const uint8_t encoded[BENCH_POINT_BYTES] = {
-      0x02, 0x9b, 0xba, 0x45, 0xe1, 0xcc, 0x9b, 0x95,
-      0x14, 0xcd, 0x52, 0x0d, 0x79, 0xf6, 0x16, 0xe0,
-      0xb5, 0xc6, 0x3c, 0xbd, 0x5f, 0xad, 0x9c, 0xdf,
-      0x5a, 0xf2, 0x91, 0x00, 0xa6, 0xd2, 0xc2, 0x03,
-      0xda};
+      0x02, 0x60, 0x31, 0xb1, 0x6f, 0x3c, 0x7e, 0x6c,
+      0xe3, 0xfe, 0xa0, 0xcb, 0x21, 0x02, 0x57, 0x66,
+      0x19, 0x83, 0x87, 0xe0, 0x3f, 0x95, 0x0b, 0xde,
+      0xaf, 0xb4, 0xa9, 0x28, 0x4f, 0x45, 0xf2, 0x44,
+      0x16};
   if (generator == NULL) return RLC_ERR;
   ec_read_bin(generator, encoded, (int) sizeof(encoded));
   if (ec_is_infty(generator) || !ec_on_curve(generator)) {
@@ -764,11 +776,11 @@ static int pedersen_generator(ec_t generator) {
 
 int bench_pedersen_generator_kat(void) {
   static const uint8_t expected[BENCH_POINT_BYTES] = {
-      0x02, 0x9b, 0xba, 0x45, 0xe1, 0xcc, 0x9b, 0x95,
-      0x14, 0xcd, 0x52, 0x0d, 0x79, 0xf6, 0x16, 0xe0,
-      0xb5, 0xc6, 0x3c, 0xbd, 0x5f, 0xad, 0x9c, 0xdf,
-      0x5a, 0xf2, 0x91, 0x00, 0xa6, 0xd2, 0xc2, 0x03,
-      0xda};
+      0x02, 0x60, 0x31, 0xb1, 0x6f, 0x3c, 0x7e, 0x6c,
+      0xe3, 0xfe, 0xa0, 0xcb, 0x21, 0x02, 0x57, 0x66,
+      0x19, 0x83, 0x87, 0xe0, 0x3f, 0x95, 0x0b, 0xde,
+      0xaf, 0xb4, 0xa9, 0x28, 0x4f, 0x45, 0xf2, 0x44,
+      0x16};
   uint8_t actual[BENCH_POINT_BYTES];
   ec_t generator;
   int status = RLC_ERR;
@@ -787,6 +799,29 @@ int bench_pedersen_generator_kat(void) {
     ec_free(generator);
   }
   return status;
+}
+
+int bench_print_pedersen_generator(void) {
+  uint8_t encoded[65];
+  ec_t generator;
+  int result = 1;
+  if (init() != RLC_OK) return result;
+  ec_null(generator);
+  RLC_TRY {
+    ec_new(generator);
+    if (pedersen_generator(generator) != RLC_OK) RLC_THROW(ERR_NO_VALID);
+    ec_norm(generator, generator);
+    /* Uncompressed coordinates avoid RELIC's build-specific parity bit. */
+    ec_write_bin(encoded, (int) sizeof(encoded), generator, 0);
+    for (size_t i = 0; i < sizeof(encoded); ++i) printf("%02x", (unsigned) encoded[i]);
+    if (putchar('\n') != EOF && fflush(stdout) == 0) result = 0;
+  } RLC_CATCH_ANY {
+    result = 1;
+  } RLC_FINALLY {
+    ec_free(generator);
+  }
+  clean();
+  return result;
 }
 
 static int commitment_message_scalar(

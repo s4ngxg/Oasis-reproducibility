@@ -32,11 +32,13 @@ OASIS_CONFIGURATIONS = {
 }
 NATIVE_PRESWAP_MODES = {
     "reference-itemwise",
+    "overlapped-independent-itemwise",
     "phase-coalesced-itemwise",
     "batch-joint-presigning-itemwise",
     "phase-coalesced-batch-verification",
     "batch-joint-presigning-batch-verification",
 }
+NATIVE_PER_ITEM_FRAME_MODES = {"reference-itemwise", "overlapped-independent-itemwise"}
 NATIVE_MODE_ALIASES: dict[str, str] = {}
 
 
@@ -76,6 +78,8 @@ class Config:
     timeout_seconds: int = 120
     pre_swap_budget_seconds: float = 120.0
     preparation_digest: str = ""
+    native_context_seed: str = ""
+    native_message_digests: tuple[str, ...] = ()
 
     @property
     def items_per_arc(self) -> int:
@@ -247,6 +251,16 @@ class NativePreSigningBackend:
 
     def execute_arc(self, arc_index: int, config: Config) -> ArcPreSwapResult:
         native_mode = canonical_native_mode(config.mode)
+        preparation_digest = config.preparation_digest or hashlib.sha256(
+            f"OASIS-DIRECT-PREPARATION-v1|{config.seed}".encode("ascii")
+        ).hexdigest()
+        context_digest = config.native_context_seed or preparation_digest
+        if len(context_digest) != 64:
+            raise ValueError("native_context_seed must be a SHA-256 hex digest")
+        try:
+            bytes.fromhex(context_digest)
+        except ValueError as error:
+            raise ValueError("native_context_seed must be hexadecimal") from error
         result = ArcPreSwapResult(
             arc_index=arc_index,
             accepted=False,
@@ -254,10 +268,11 @@ class NativePreSigningBackend:
             item_count=config.items_per_arc,
             withdraw_items=config.participants,
             relock_items=config.participants - 1,
+            preparation_digest=preparation_digest,
         )
         execution_id = int.from_bytes(
             hashlib.sha256(
-                f"{config.preparation_digest or config.seed}|arc|{arc_index}".encode(
+                f"{context_digest}|arc|{arc_index}".encode(
                     "ascii"
                 )
             ).digest()[:8],
@@ -288,8 +303,20 @@ class NativePreSigningBackend:
             "--context-arc-index",
             str(arc_index + 1),
             "--context-seed-hex",
-            str(config.preparation_digest),
+            context_digest,
         ]
+        digest_file = None
+        if config.native_message_digests:
+            if len(config.native_message_digests) != config.items_per_arc:
+                raise ValueError("native_message_digests must match item count")
+            if any(len(value) != 64 or len(bytes.fromhex(value)) != 32
+                   for value in config.native_message_digests):
+                raise ValueError("each native message digest must be 32 bytes")
+            digest_bytes = b"".join(bytes.fromhex(value) for value in config.native_message_digests)
+            digest_file = tempfile.NamedTemporaryFile(prefix="oasis-msg-", delete=False)
+            digest_file.write(digest_bytes)
+            digest_file.close()
+            common.extend(["--host-message-digests", digest_file.name])
         if config.fault == "preswap" and arc_index == 0:
             common.append("--inject-bad-open")
         if config.fault == "invalid-final" and arc_index == 0:
@@ -342,11 +369,19 @@ class NativePreSigningBackend:
                 )
                 return result
             result.__dict__.update(self._parse_client(client.stdout))
+            if config.native_message_digests:
+                observed = [line.split("\t")[1:] for line in client.stdout.splitlines()
+                            if line.startswith("HOST_MESSAGE_DIGEST\t")]
+                expected = [[str(i), value.lower()] for i, value in
+                            enumerate(config.native_message_digests)]
+                if observed != expected:
+                    raise ValueError("native transcript message digest mismatch")
             result.__dict__.update(self._parse_server(server_stdout))
+            result.preparation_digest = preparation_digest
             is_bjp = native_mode.startswith("batch-joint-presigning-")
-            is_reference = native_mode == "reference-itemwise"
+            per_item_frames = native_mode in NATIVE_PER_ITEM_FRAME_MODES
             uses_msm = native_mode.endswith("-batch-verification")
-            if is_reference:
+            if per_item_frames:
                 result.logical_messages = 5 * config.items_per_arc + 1
             else:
                 result.logical_messages = 7 if uses_msm else 6
@@ -358,7 +393,7 @@ class NativePreSigningBackend:
             result.aggregate_verification_requested = uses_msm
             result.aggregate_verification_active = uses_msm
             result.itemwise_audit_checks = (
-                0 if uses_msm or is_reference
+                0 if uses_msm or per_item_frames
                 else result.verifier_equations + result.server_verifier_equations
             )
             result.native_msm_calls = (
@@ -380,6 +415,9 @@ class NativePreSigningBackend:
             server.communicate()
             result.error = str(error)
             return result
+        finally:
+            if digest_file is not None:
+                Path(digest_file.name).unlink(missing_ok=True)
 
 
 class OasisConformanceBackend:
@@ -398,6 +436,7 @@ class OasisConformanceBackend:
             withdraw_items=config.participants,
             relock_items=config.participants - 1,
             scheme="linear-schnorr-adaptor",
+            preparation_digest=config.preparation_digest,
         )
         execution_id = int.from_bytes(
             hashlib.sha256(
@@ -784,7 +823,7 @@ class DeterministicBackend:
             config.fault in {"preswap", "invalid-final", "peer-abort"}
             and arc_index == 0
         )
-        reference_native = False
+        per_item_frames = False
         if config.backend == "oasis":
             configuration = (
                 config.configuration
@@ -821,14 +860,14 @@ class DeterministicBackend:
             scheme = "linear-schnorr-adaptor"
         else:
             native_mode = canonical_native_mode(config.mode)
-            reference_native = native_mode == "reference-itemwise"
+            per_item_frames = native_mode in NATIVE_PER_ITEM_FRAME_MODES
             shared_batch = native_mode.startswith("batch-joint-presigning-")
             phase_coalesced = native_mode.startswith("phase-coalesced-")
             uses_msm = native_mode.endswith("-batch-verification")
             sessions = 1 if shared_batch else config.items_per_arc
             messages = (
                 5 * config.items_per_arc + 1
-                if reference_native
+                if per_item_frames
                 else (7 if uses_msm else 6)
             )
             retries = 0
@@ -862,7 +901,7 @@ class DeterministicBackend:
             sent_frames=(3 if phase_coalesced or shared_batch else 3 * sessions),
             received_frames=(
                 2 * sessions + 1
-                if reference_native
+                if per_item_frames
                 else (3 if phase_coalesced or shared_batch else 3 * sessions)
             ),
             scheme=scheme,
@@ -1029,10 +1068,24 @@ class Lifecycle:
             separators=(",", ":"),
             ensure_ascii=True,
         ).encode("ascii")
-        self.preparation_digest = hashlib.sha256(encoded).hexdigest()
+        modeled_digest = hashlib.sha256(encoded).hexdigest()
+        if self.config.preparation_digest:
+            if len(self.config.preparation_digest) != 64:
+                raise ValueError("external preparation digest must be 32 bytes")
+            try:
+                bytes.fromhex(self.config.preparation_digest)
+            except ValueError as error:
+                raise ValueError("external preparation digest is not hex") from error
+            self.preparation_digest = self.config.preparation_digest
+            preparation_source = "external-preparation-context"
+        else:
+            self.preparation_digest = modeled_digest
+            preparation_source = "lifecycle-model"
         self._event("prepared", participants=n, arcs=n,
                     joint_addresses=n * n, vtd_records=n * n,
-                    preparation_digest=self.preparation_digest)
+                    preparation_digest=self.preparation_digest,
+                    modeled_preparation_digest=modeled_digest,
+                    preparation_source=preparation_source)
 
     def pre_swap(self) -> bool:
         if self.phase != Phase.PREPARATION:

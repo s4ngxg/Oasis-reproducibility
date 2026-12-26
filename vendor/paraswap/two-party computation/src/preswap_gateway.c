@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "zmq.h"
@@ -30,12 +31,17 @@ typedef struct {
   size_t client_id_length;
   gateway_frame_t *pending_head;
   gateway_frame_t *pending_tail;
+  /* Retain every frame dispatched to the worker so a replacement can replay
+   * the route from the same per-worker phase journal. */
+  gateway_frame_t *replay_head;
+  gateway_frame_t *replay_tail;
   unsigned pending_count;
   long long queued_at_ns;
   int client_seen;
   int queued;
   int assigned;
   int terminal;
+  gateway_frame_t *forwarded_head;
   unsigned worker_index;
 } gateway_route_t;
 
@@ -126,6 +132,8 @@ static int parse_u64(const char *value, uint64_t *out) {
 static int parse_mode(const char *value, bench_mode_t *mode) {
   if (strcmp(value, "reference-itemwise") == 0) {
     *mode = BENCH_MODE_ORIGINAL_ITEMWISE;
+  } else if (strcmp(value, "overlapped-independent-itemwise") == 0) {
+    *mode = BENCH_MODE_OVERLAPPED_ITEMWISE;
   } else if (strcmp(value, "phase-coalesced-itemwise") == 0) {
     *mode = BENCH_MODE_PHASE_COALESCED_ITEMWISE;
   } else if (strcmp(value, "batch-joint-presigning-itemwise") == 0) {
@@ -146,7 +154,7 @@ static int parse_options(int argc, char **argv, gateway_options_t *options) {
   if (options == NULL) return RLC_ERR;
   memset(options, 0, sizeof(*options));
   memcpy(options->bind, "0.0.0.0", sizeof("0.0.0.0"));
-  options->port = 9000;
+  options->port = 9300;
   options->io_timeout_ms = 120000;
   options->context_epoch = 1;
   options->context_expiry = 3600;
@@ -229,6 +237,8 @@ static int parse_options(int argc, char **argv, gateway_options_t *options) {
   return options->expected_sessions != 0 && options->worker_count != 0 &&
                  options->worker_count <= options->expected_sessions &&
                  options->count == 2 * options->context_participants - 1 &&
+                 (options->mode != BENCH_MODE_OVERLAPPED_ITEMWISE ||
+                  options->count <= BENCH_MAX_OVERLAP_ITEMS) &&
                  options->backend[0] != '\0' &&
                  options->session_manifest[0] != '\0' &&
                  options->completion_dir[0] != '\0' &&
@@ -472,6 +482,89 @@ static void free_pending_frames(gateway_route_t *route) {
   route->pending_count = 0;
 }
 
+static int retain_replay_frame(gateway_route_t *route, const uint8_t *data,
+                               size_t length) {
+  gateway_frame_t *frame;
+  if (route == NULL || data == NULL || length == 0) return RLC_ERR;
+  frame = calloc(1, sizeof(*frame));
+  if (frame == NULL) return RLC_ERR;
+  frame->data = malloc(length);
+  if (frame->data == NULL) { free(frame); return RLC_ERR; }
+  memcpy(frame->data, data, length);
+  frame->length = length;
+  if (route->replay_tail == NULL) route->replay_head = frame;
+  else route->replay_tail->next = frame;
+  route->replay_tail = frame;
+  return RLC_OK;
+}
+
+static void free_replay_frames(gateway_route_t *route) {
+  gateway_frame_t *frame, *next;
+  if (route == NULL) return;
+  frame = route->replay_head;
+  while (frame != NULL) {
+    next = frame->next;
+    free(frame->data);
+    free(frame);
+    frame = next;
+  }
+  route->replay_head = route->replay_tail = NULL;
+  frame = route->forwarded_head;
+  while (frame != NULL) {
+    next = frame->next;
+    free(frame->data);
+    free(frame);
+    frame = next;
+  }
+  route->forwarded_head = NULL;
+}
+
+/* Return one for an exact already-forwarded response, zero for a new phase,
+ * and minus one for conflicting bytes in the same phase/item namespace. */
+static int forwarded_response(gateway_route_t *route, const bench_header_t *header,
+                              const uint8_t *data, size_t length) {
+  for (gateway_frame_t *frame = route->forwarded_head; frame; frame = frame->next) {
+    bench_header_t saved;
+    if (bench_read_header(frame->data, frame->length, &saved) != RLC_OK) return -1;
+    if (saved.type == header->type && saved.first_ordinal == header->first_ordinal &&
+        memcmp(saved.sid, header->sid, BENCH_DIGEST_BYTES) == 0)
+      return frame->length == length && memcmp(frame->data, data, length) == 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+static int remember_forwarded(gateway_route_t *route, const uint8_t *data,
+                              size_t length) {
+  gateway_frame_t *frame = calloc(1, sizeof(*frame));
+  if (!frame) return RLC_ERR;
+  frame->data = malloc(length);
+  if (!frame->data) { free(frame); return RLC_ERR; }
+  memcpy(frame->data, data, length);
+  frame->length = length;
+  frame->next = route->forwarded_head;
+  route->forwarded_head = frame;
+  return RLC_OK;
+}
+
+static int dispatch_client_frame(void *backend, gateway_route_t *route,
+                                 gateway_worker_t *worker,
+                                 const uint8_t *payload, size_t payload_length,
+                                 gateway_metrics_t *metrics) {
+  if (!worker->busy || worker->route_index != route->pair_id ||
+      retain_replay_frame(route, payload, payload_length) != RLC_OK)
+    return RLC_ERR;
+  /* Keep the slot reserved while its worker is disconnected. Additional
+   * pipelined frames belong to this route and must survive until replacement. */
+  if (!route->assigned) return RLC_OK;
+  if (send_routed(backend, worker->identity, worker->identity_length,
+                  payload, payload_length) != RLC_OK) {
+    route->assigned = 0;
+    return RLC_OK;
+  }
+  metrics->backend_sent++;
+  return RLC_OK;
+}
+
 static int assign_route(void *backend, const gateway_options_t *options,
                         gateway_route_t *routes, gateway_worker_t *workers,
                         unsigned route_index, unsigned worker_index,
@@ -481,10 +574,17 @@ static int assign_route(void *backend, const gateway_options_t *options,
   gateway_frame_t *frame;
   uint8_t assignment[ASSIGNMENT_BYTES] = {0};
   long long waited = 0;
-  if (route->pending_head == NULL) return RLC_ERR;
+  if (route->pending_head == NULL && route->replay_head == NULL) return RLC_ERR;
+  if (route->replay_head == NULL) {
+    for (frame = route->pending_head; frame; frame = frame->next) {
+      if (retain_replay_frame(route, frame->data, frame->length) != RLC_OK)
+        return RLC_ERR;
+    }
+  }
+  free_pending_frames(route);
   bench_write_header_sid(assignment, BENCH_MSG_GATEWAY_ASSIGN, options->count,
                          route->pair_id, 0, route->execution_id,
-                         route->pending_head->data + 32);
+                         route->replay_head->data + 32);
   write_u32_be(assignment + BENCH_HEADER_SIZE, (uint32_t) options->mode);
   write_u32_be(assignment + BENCH_HEADER_SIZE + 4,
                options->context_participants);
@@ -494,31 +594,37 @@ static int assign_route(void *backend, const gateway_options_t *options,
                route->context_arc_index);
   memcpy(assignment + BENCH_HEADER_SIZE + 32, route->context_seed,
          BENCH_CONTEXT_SEED_BYTES);
-  if (send_routed(backend, worker->identity, worker->identity_length,
-                  assignment, sizeof(assignment)) != RLC_OK) return RLC_ERR;
-  frame = route->pending_head;
-  while (frame != NULL) {
-    if (send_routed(backend, worker->identity, worker->identity_length,
-                    frame->data, frame->length) != RLC_OK) return RLC_ERR;
-    metrics->backend_sent++;
-    frame = frame->next;
-  }
-  if (route->queued_at_ns != 0) {
-    waited = bench_monotonic_ns() - route->queued_at_ns;
-    metrics->total_queue_wait_ns += waited;
-    if (waited > metrics->max_queue_wait_ns) metrics->max_queue_wait_ns = waited;
-  }
+  /* Mark the route before replaying frames.  A replacement worker can answer
+   * synchronously while send_routed is still draining the replay sequence. */
   worker->busy = 1;
   worker->route_index = route->pair_id;
   route->worker_index = worker_index;
   route->assigned = 1;
   route->queued = 0;
-  free_pending_frames(route);
+  if (route->queued_at_ns != 0) {
+    waited = bench_monotonic_ns() - route->queued_at_ns;
+    metrics->total_queue_wait_ns += waited;
+    if (waited > metrics->max_queue_wait_ns) metrics->max_queue_wait_ns = waited;
+    route->queued_at_ns = 0;
+  }
   metrics->assignments++;
-  metrics->internal_control_frames++;
   {
     unsigned busy = busy_workers(workers, options->worker_count);
     if (busy > metrics->peak_busy_workers) metrics->peak_busy_workers = busy;
+  }
+  if (send_routed(backend, worker->identity, worker->identity_length,
+                  assignment, sizeof(assignment)) != RLC_OK) {
+    route->assigned = 0;
+    return RLC_OK;
+  }
+  metrics->internal_control_frames++;
+  for (frame = route->replay_head; frame; frame = frame->next) {
+    if (send_routed(backend, worker->identity, worker->identity_length,
+                    frame->data, frame->length) != RLC_OK) {
+      route->assigned = 0;
+      return RLC_OK;
+    }
+    metrics->backend_sent++;
   }
   return RLC_OK;
 }
@@ -543,6 +649,8 @@ static int replay_completion(
     const bench_header_t *query_header, const uint8_t *query,
     size_t query_length, gateway_metrics_t *metrics) {
   uint8_t done[BENCH_COMPLETION_FRAME_BYTES];
+  uint64_t now = (uint64_t) time(NULL);
+  uint64_t expires_at;
   bench_header_t stored_header;
   if (query_header->type != BENCH_MSG_COMPLETION_QUERY ||
       query_header->count != options->count ||
@@ -557,12 +665,14 @@ static int replay_completion(
   if (bench_completion_journal_load(
           options->completion_dir, query_header->pair_id,
           query_header->execution_id, query_header->sid,
-          query + BENCH_HEADER_SIZE, done) != RLC_OK) return RLC_ERR;
+          query + BENCH_HEADER_SIZE, now, done, &expires_at) != RLC_OK)
+    return RLC_ERR;
   if (bench_read_header(done, sizeof(done), &stored_header) != RLC_OK ||
       stored_header.count != query_header->count) return RLC_ERR;
   /* A prior failed directory sync may have left a readable record. */
   if (bench_completion_journal_store(options->completion_dir, done,
-                                     sizeof(done)) != RLC_OK) return RLC_ERR;
+                                     sizeof(done), expires_at, now) != RLC_OK ||
+      expires_at <= (uint64_t) time(NULL)) return RLC_ERR;
   if (!route->client_seen) {
     memcpy(route->client_id, identity, identity_length);
     route->client_id_length = identity_length;
@@ -689,22 +799,44 @@ int main(int argc, char **argv) {
       if (header.type == BENCH_MSG_GATEWAY_REGISTER) {
         char expected[96];
         unsigned worker_index = header.pair_id;
+        int recovery_route = -1;
         int written = snprintf(expected, sizeof(expected), "worker:%u",
                                worker_index);
-        if (worker_index >= options.worker_count ||
-            workers[worker_index].registered || written <= 0 ||
+        if (worker_index >= options.worker_count || written <= 0 ||
             (size_t) written != identity_length ||
             memcmp(identity, expected, identity_length) != 0) {
           free(payload);
           goto cleanup;
         }
+        if (workers[worker_index].registered) {
+          /* A worker with the same stable identity reconnected.  Its old
+           * socket may have died between phases; detach the route and let
+           * assign_route replay the retained frames from the journal. */
+          if (workers[worker_index].busy) {
+            gateway_route_t *lost =
+                &routes[workers[worker_index].route_index];
+            if (!lost->terminal) {
+              lost->assigned = 0;
+              recovery_route = (int) workers[worker_index].route_index;
+            }
+          }
+          workers[worker_index].busy = 0;
+        } else {
+          registered++;
+        }
         memcpy(workers[worker_index].identity, identity, identity_length);
         workers[worker_index].identity_length = identity_length;
         workers[worker_index].registered = 1;
-        registered++;
         if (registered == options.worker_count) {
           printf("GATEWAY_READY\t%u\t%s\n", registered, frontend_endpoint);
           fflush(stdout);
+        }
+        if (recovery_route >= 0) {
+          if (assign_route(backend, &options, routes, workers, (unsigned) recovery_route,
+                           worker_index, &metrics) != RLC_OK) {
+            free(payload);
+            goto cleanup;
+          }
         }
       } else {
         int worker_index = -1;
@@ -733,8 +865,17 @@ int main(int argc, char **argv) {
         }
         metrics.backend_received++;
         if (header.type == BENCH_MSG_DONE) {
+          uint64_t expires_at = 0;
+          if (payload_length != BENCH_WORKER_DONE_BYTES) {
+            free(payload);
+            goto cleanup;
+          }
+          for (size_t i = BENCH_COMPLETION_FRAME_BYTES; i < payload_length; i++)
+            expires_at = (expires_at << 8) | payload[i];
+          payload_length = BENCH_COMPLETION_FRAME_BYTES;
           if (bench_completion_journal_store(options.completion_dir, payload,
-                                             payload_length) != RLC_OK) {
+                  payload_length, expires_at, (uint64_t) time(NULL)) != RLC_OK ||
+              expires_at <= (uint64_t) time(NULL)) {
             free(payload);
             goto cleanup;
           }
@@ -746,20 +887,35 @@ int main(int argc, char **argv) {
             goto cleanup;
           }
         }
-        if (header.type == BENCH_MSG_DONE &&
+        {
+          int already_forwarded = forwarded_response(route, &header, payload, payload_length);
+          if (already_forwarded < 0) {
+            fprintf(stderr, "conflicting replayed worker response\n");
+            free(payload);
+            goto cleanup;
+          }
+          if (already_forwarded) {
+            /* Replay is consumed by the replacement worker but must not be
+             * delivered twice to the client. */
+          } else if (header.type == BENCH_MSG_DONE &&
             options.test_drop_first_done_after_persist &&
             metrics.test_dropped_done_frames == 0) {
-          metrics.test_dropped_done_frames++;
-        } else {
-          if (send_routed(frontend, route->client_id, route->client_id_length,
-                          payload, payload_length) != RLC_OK) {
-            if (header.type != BENCH_MSG_DONE) {
-              free(payload);
-              goto cleanup;
-            }
+            metrics.test_dropped_done_frames++;
           } else {
-            metrics.frontend_sent++;
-            metrics.bytes_to_clients += payload_length;
+            if (send_routed(frontend, route->client_id, route->client_id_length,
+                            payload, payload_length) != RLC_OK) {
+              if (header.type != BENCH_MSG_DONE) {
+                free(payload);
+                goto cleanup;
+              }
+            } else {
+              metrics.frontend_sent++;
+              metrics.bytes_to_clients += payload_length;
+              if (remember_forwarded(route, payload, payload_length) != RLC_OK) {
+                free(payload);
+                goto cleanup;
+              }
+            }
           }
         }
         if (header.type == BENCH_MSG_DONE || header.type == BENCH_MSG_ABORT ||
@@ -767,6 +923,7 @@ int main(int argc, char **argv) {
              status_is_terminal(payload, payload_length))) {
           route->terminal = 1;
           worker->busy = 0;
+          free_replay_frames(route);
           completed++;
           if (queue_depth != 0) {
             unsigned queued_route = queue[queue_head++ % options.expected_sessions];
@@ -819,7 +976,8 @@ int main(int argc, char **argv) {
         free(payload);
         continue;
       }
-      if (route->terminal || header.execution_id != route->execution_id ||
+      if (route->terminal || !bench_is_client_phase(header.type) ||
+          header.execution_id != route->execution_id ||
           (!route->client_seen && header.type != BENCH_MSG_BATCH_INIT) ||
           !client_identity_available(routes, options.expected_sessions,
                                      header.pair_id, identity,
@@ -830,8 +988,9 @@ int main(int argc, char **argv) {
       if (!route->client_seen) {
         int idle;
         const unsigned expected_init_count =
-            options.mode == BENCH_MODE_ORIGINAL_ITEMWISE ? 1u : options.count;
-        if (header.count != expected_init_count || header.first_ordinal != 0 ||
+            bench_mode_is_coalesced(options.mode) ? options.count : 1u;
+        if (header.type != BENCH_MSG_BATCH_INIT ||
+            header.count != expected_init_count || header.first_ordinal != 0 ||
             payload_length != expected_init_frame_bytes(
                                   &options, expected_init_count, 0)) {
           fprintf(stderr,
@@ -878,7 +1037,7 @@ int main(int argc, char **argv) {
           continue;
         }
         if (route->queued) {
-          if (options.mode != BENCH_MODE_ORIGINAL_ITEMWISE ||
+          if (bench_mode_is_coalesced(options.mode) ||
               header.type != BENCH_MSG_BATCH_INIT || header.count != 1 ||
               header.first_ordinal != route->pending_count ||
               route->pending_count >= options.count ||
@@ -894,18 +1053,12 @@ int main(int argc, char **argv) {
           payload = NULL;
         } else {
           gateway_worker_t *worker;
-          if (!route->assigned) {
-            free(payload);
-            goto cleanup;
-          }
           worker = &workers[route->worker_index];
-          if (!worker->busy || worker->route_index != route->pair_id ||
-              send_routed(backend, worker->identity, worker->identity_length,
-                          payload, payload_length) != RLC_OK) {
+          if (dispatch_client_frame(backend, route, worker, payload,
+                                    payload_length, &metrics) != RLC_OK) {
             free(payload);
             goto cleanup;
           }
-          metrics.backend_sent++;
         }
       }
       metrics.frontend_received++;
@@ -958,8 +1111,10 @@ cleanup:
   if (context != NULL) zmq_ctx_destroy(context);
   cleanup_ipc(options.backend);
   if (routes != NULL) {
-    for (i = 0; i < options.expected_sessions; i++)
+    for (i = 0; i < options.expected_sessions; i++) {
       free_pending_frames(&routes[i]);
+      free_replay_frames(&routes[i]);
+    }
   }
   free(queue);
   free(workers);

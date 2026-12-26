@@ -5,12 +5,16 @@ pricing source. The artifact does not hard-code prices because regional prices c
 change. Copy `config/cloud_cost_input.template.json`, set `template` to `false`,
 and fill every quantity and unit price from the final campaign billing period.
 
-Each publication campaign must report measured, warm-up, and failed runs. Line
+Each publication campaign must report measured, warm-up, pilot, and failed runs. Line
 items must separately cover:
 
 - compute instance-hours in `us-east-1`, `eu-central-1`, and `ap-southeast-1`;
 - storage capacity and retention duration;
 - inter-region and Internet data transfer charged by the provider.
+
+Pilot stages are counted separately from publication warm-ups. Failed and pilot
+counts are mandatory in the final priced input; `null` means the input is still
+incomplete and is rejected rather than silently treated as zero.
 
 Record the authoritative HTTPS pricing page and retrieval timestamp, then run:
 

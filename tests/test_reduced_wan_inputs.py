@@ -19,7 +19,7 @@ class ReducedWanInputTests(unittest.TestCase):
             auth.mkdir()
             output = root / "results/cloud/reduced/campaign-server.json"
             output.parent.mkdir(parents=True)
-            with Path(str(output) + ".lock").open("w") as lock:
+            with (output.parent / ".campaign-server.launcher.lock").open("w") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 result = subprocess.run(
                     ["bash", str(script), "server", "eu_to_us", "campaign", str(auth)],

@@ -11,7 +11,7 @@ ROUTE must be eu_to_us or sg_to_us. Start the server role first, then run the
 matching client role. Both roles must use the same campaign ID and overrides.
 
 Optional environment overrides:
-  BASE_PORT=9000 TRIALS=5 WARMUP=1 WORKER_COUNT=N MAX_QUEUE=N
+  BASE_PORT=9300 TRIALS=5 WARMUP=1 WORKER_COUNT=N MAX_QUEUE=N
 EOF
   exit 2
 }
@@ -43,7 +43,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 OUT="$ROOT/results/cloud/reduced"
 mkdir -p "$OUT"
 RESULT="$OUT/${CAMPAIGN_ID}-${ROLE}.json"
-exec 9>"$RESULT.lock"
+exec 9>"$OUT/.${CAMPAIGN_ID}-${ROLE}.launcher.lock"
 if ! flock -n 9; then
   echo "error: campaign role is already running: $CAMPAIGN_ID-$ROLE" >&2
   exit 1
@@ -62,7 +62,7 @@ ARGS=(
   --concurrent-pairs 1
   --trials "${TRIALS:-5}"
   --warmup "${WARMUP:-1}"
-  --base-port "${BASE_PORT:-9000}"
+  --base-port "${BASE_PORT:-9300}"
   --io-timeout-ms 120000
   --process-timeout-seconds 150
   --auth-dir "$AUTH_DIR"

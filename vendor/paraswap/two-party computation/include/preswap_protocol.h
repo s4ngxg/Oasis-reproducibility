@@ -17,6 +17,7 @@
 #define BENCH_KEY_OWNERSHIP_PROOF_BYTES \
   (BENCH_POINT_BYTES + BENCH_SCALAR_BYTES)
 #define BENCH_MAX_ITEMS 4096u
+#define BENCH_MAX_OVERLAP_ITEMS 127u
 #define BENCH_ENDPOINT_HOST_BYTES 128u
 #define BENCH_ENDPOINT_BYTES 512u
 #define BENCH_AUTH_PATH_BYTES 512u
@@ -27,7 +28,8 @@ typedef enum {
   BENCH_MODE_PHASE_COALESCED_ITEMWISE = 1,
   BENCH_MODE_BJP_ITEMWISE = 2,
   BENCH_MODE_PHASE_COALESCED_MSM = 3,
-  BENCH_MODE_BJP_MSM = 4
+  BENCH_MODE_BJP_MSM = 4,
+  BENCH_MODE_OVERLAPPED_ITEMWISE = 5
 } bench_mode_t;
 
 typedef enum {
@@ -74,6 +76,8 @@ typedef struct {
   uint8_t context_seed[BENCH_CONTEXT_SEED_BYTES];
   int context_seed_set;
   char host_statements[BENCH_AUTH_PATH_BYTES];
+  char host_message_digests[BENCH_AUTH_PATH_BYTES];
+  char phase_journal[BENCH_AUTH_PATH_BYTES];
   int host_output_fd;
   uint64_t host_export_deadline_ns;
   int host_key_fd;
@@ -86,6 +90,8 @@ typedef struct {
   int inject_bad_open;
   int inject_bad_server_partial;
   int inject_bad_final;
+  int crash_after_journal;
+  unsigned crash_after_phase;
   int use_tcp;
   int use_gateway;
   int pool_worker;
@@ -177,6 +183,7 @@ typedef struct {
 #define BENCH_HEADER_SIZE ((size_t) 64)
 #define BENCH_COMPLETION_FRAME_BYTES \
   (BENCH_HEADER_SIZE + BENCH_DIGEST_BYTES)
+#define BENCH_WORKER_DONE_BYTES (BENCH_COMPLETION_FRAME_BYTES + 8u)
 #define BENCH_SIG_BYTES ((size_t) (2 * RLC_BN_SIZE))
 #define BENCH_NONCE_SIG_BYTES \
   ((size_t) RLC_EC_SIZE_COMPRESSED + BENCH_SIG_BYTES)
@@ -196,6 +203,7 @@ int bench_mode_is_bjp(bench_mode_t mode);
 int bench_mode_has_item_sessions(bench_mode_t mode);
 int bench_mode_uses_msm(bench_mode_t mode);
 int bench_mode_uses_explicit_nonce(bench_mode_t mode);
+int bench_is_client_phase(uint32_t type);
 size_t bench_request_bytes(bench_mode_t mode);
 size_t bench_response_bytes(bench_mode_t mode);
 size_t bench_final_bytes(bench_mode_t mode);
@@ -239,6 +247,7 @@ int bench_digest_equal(const uint8_t left[BENCH_DIGEST_BYTES],
 int bench_random_salt(uint8_t salt[BENCH_SALT_BYTES]);
 int bench_validate_secp256k1(void);
 int bench_pedersen_generator_kat(void);
+int bench_print_pedersen_generator(void);
 int bench_validate_joint_public_key(const ec_t client_public_key,
                                     const ec_t server_public_key,
                                     const ec_t joint_public_key);

@@ -14,6 +14,7 @@ TMP_DIR="$(mktemp -d)"
 
 MODES=(
   reference-itemwise
+  overlapped-independent-itemwise
   phase-coalesced-itemwise
   batch-joint-presigning-itemwise
   phase-coalesced-batch-verification
@@ -67,6 +68,17 @@ for index in "${!MODES[@]}"; do
 
   grep -q '^RESULT' "$TMP_DIR/$mode.client"
   grep -q '^SERVER_RESULT' "$TMP_DIR/$mode.server"
+  if [[ "$mode" == overlapped-independent-itemwise ]]; then
+    awk -F '\t' -v k="$COUNT" '
+      $1 == "RESULT" && $9 == 3*k && $10 == 2*k+1 { frames = 1 }
+      $1 == "VERIFIER_RESULT" && $7 == k && $8 == 0 { equations = 1 }
+      END { exit !(frames && equations) }
+    ' "$TMP_DIR/$mode.client"
+    awk -F '\t' -v k="$COUNT" '
+      $1 == "SERVER_VERIFIER_RESULT" && $7 == 2*k && $8 == 0 { pass = 1 }
+      END { exit !pass }
+    ' "$TMP_DIR/$mode.server"
+  fi
   if [[ "$mode" == *batch-verification ]]; then
     grep -q '^CLIENT_VERIFIER_AUDIT' "$TMP_DIR/$mode.client"
     grep -q '^SERVER_VERIFIER_AUDIT' "$TMP_DIR/$mode.server"

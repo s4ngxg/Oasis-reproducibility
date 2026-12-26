@@ -14,6 +14,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from build_cloud_cost_report import decimal_value, integer_value
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -139,6 +141,11 @@ def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         writer = csv.DictWriter(output, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
+
+
+def retain_evidenced_claims(claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep claim mappings only when their evidence list is non-empty."""
+    return [claim for claim in claims if claim.get("evidence")]
 
 
 def markdown_table(headers: list[str], rows: list[list[Any]]) -> str:
@@ -612,6 +619,13 @@ def validate_final_evidence_matrix(
         raise ValueError(
             "cloud-cost campaign rows do not match covered_campaign_ids"
         )
+    if len(cost_campaigns) != len(campaign_rows):
+        raise ValueError("cloud-cost report has duplicate or invalid campaign rows")
+    for campaign_id, row in cost_campaigns.items():
+        for field in ("measured_runs", "warmup_runs", "failed_runs", "pilot_runs"):
+            integer_value(row.get(field), f"cloud-cost {campaign_id}.{field}")
+        for field in ("compute_usd", "storage_usd", "data_transfer_usd", "total_usd"):
+            decimal_value(row.get(field), f"cloud-cost {campaign_id}.{field}")
     timing_by_campaign = {
         str(record["payload"].get("campaign_id", "")): record
         for record in timing
@@ -691,9 +705,10 @@ def validate_final_evidence_matrix(
             raise ValueError(
                 f"cloud-cost line_items[{index}] has invalid numeric fields"
             ) from error
-        if not all(value >= 0 for value in (quantity, unit_price, subtotal)):
+        if not all(math.isfinite(value) and value >= 0
+                   for value in (quantity, unit_price, subtotal)):
             raise ValueError(
-                f"cloud-cost line_items[{index}] has negative values"
+                f"cloud-cost line_items[{index}] has non-finite or negative values"
             )
         expected_subtotal = quantity * unit_price
         if abs(subtotal - expected_subtotal) > max(
@@ -735,6 +750,20 @@ def validate_final_evidence_matrix(
             raise ValueError(
                 f"cloud-cost campaign {campaign_id} lacks route instance-hours"
             )
+    for campaign_id, row in cost_campaigns.items():
+        campaign_subtotals = {
+            category: sum(float(line["subtotal_usd"]) for line in line_items
+                          if line["campaign_id"] == campaign_id and
+                          line["category"] == category)
+            for category in category_subtotals
+        }
+        for category, subtotal in campaign_subtotals.items():
+            if not math.isclose(float(row[f"{category}_usd"]), subtotal,
+                                rel_tol=1e-9, abs_tol=1e-9):
+                raise ValueError(f"cloud-cost campaign {campaign_id} category total is inconsistent")
+        if not math.isclose(float(row["total_usd"]), sum(campaign_subtotals.values()),
+                            rel_tol=1e-9, abs_tol=1e-9):
+            raise ValueError(f"cloud-cost campaign {campaign_id} total is inconsistent")
     compute_regions = {
         str(row.get("region")) for row in line_items
         if isinstance(row, dict) and row.get("category") == "compute"
@@ -760,9 +789,14 @@ def validate_final_evidence_matrix(
     for field in (
         "compute_usd", "storage_usd", "data_transfer_usd",
         "grand_total_usd", "measured_runs", "warmup_runs", "failed_runs",
+        "pilot_runs",
     ):
         if field not in totals:
             raise ValueError(f"cloud-cost report lacks totals.{field}")
+        if field.endswith("_usd"):
+            decimal_value(totals[field], f"cloud-cost totals.{field}")
+        else:
+            integer_value(totals[field], f"cloud-cost totals.{field}")
     if float(totals["compute_usd"]) <= 0 or \
             float(totals["grand_total_usd"]) <= 0:
         raise ValueError("cloud-cost report must contain positive measured cost")
@@ -786,7 +820,7 @@ def validate_final_evidence_matrix(
         raise ValueError(
             "cloud-cost report must account for measured and warm-up runs"
         )
-    for field in ("measured_runs", "warmup_runs", "failed_runs"):
+    for field in ("measured_runs", "warmup_runs", "failed_runs", "pilot_runs"):
         campaign_total = sum(
             int(row.get(field, -1)) for row in cost_campaigns.values()
         )
@@ -887,13 +921,15 @@ def plot_load(plt, effects: list[dict], output: Path) -> bool:
 def plot_systems(plt, summaries: list[dict], output: Path) -> bool:
     required = {
         "median_client_cpu_pct", "median_server_cpu_pct",
-        "median_client_process_peak_rss_sum_kb",
-        "median_server_process_peak_rss_sum_kb",
+        "median_client_synchronized_peak_aggregate_rss_kb",
+        "median_server_synchronized_peak_aggregate_rss_kb",
     }
     candidates = [
         row for row in summaries
         if row.get("mode") in {REFERENCE, COMPLETE}
         and required.issubset(row)
+        and row.get("median_client_synchronized_peak_aggregate_rss_kb") is not None
+        and row.get("median_server_synchronized_peak_aggregate_rss_kb") is not None
     ]
     if not candidates:
         return False
@@ -917,8 +953,8 @@ def plot_systems(plt, summaries: list[dict], output: Path) -> bool:
     ]
     rss = [
         (
-            float(row["median_client_process_peak_rss_sum_kb"])
-            + float(row["median_server_process_peak_rss_sum_kb"])
+            float(row["median_client_synchronized_peak_aggregate_rss_kb"])
+            + float(row["median_server_synchronized_peak_aggregate_rss_kb"])
         ) / 1024
         for row in selected
     ]
@@ -930,7 +966,7 @@ def plot_systems(plt, summaries: list[dict], output: Path) -> bool:
         axis.set_xticks(positions, labels, rotation=20, ha="right", fontsize=7)
         style_axis(axis)
     axes[0].set_ylabel("Combined endpoint process CPU (%)")
-    axes[1].set_ylabel("Combined endpoint peak RSS sum (MiB)")
+    axes[1].set_ylabel("Synchronized endpoint peak RSS (MiB)")
     figure.suptitle(f"Systems profile at k={max_items}, p={max_pairs}")
     figure.tight_layout()
     figure.savefig(output, dpi=220, bbox_inches="tight")
@@ -1158,6 +1194,8 @@ def write_latex_tables(path: Path, summaries: list[dict], effects: list[dict],
             if row["campaign_profile"] == "load"
             and int(row["concurrent_pairs"]) == 1024
             and row["mode"] in {REFERENCE, COMPLETE}
+            and row.get("median_client_synchronized_peak_aggregate_rss_kb") is not None
+            and row.get("median_server_synchronized_peak_aggregate_rss_kb") is not None
         ),
         key=lambda row: (
             str(row["route"]), int(row["participants"]), str(row["mode"]),
@@ -1168,19 +1206,19 @@ def write_latex_tables(path: Path, summaries: list[dict], effects: list[dict],
         lines.extend([
             "\\begin{table*}[t]",
             "\\centering",
-            "\\caption{Systems profile from the uninstrumented timing campaign at $p=1024$. CPU is the sum of initiator and responder process utilization; CPU-ms/pair is the corresponding total process CPU cost; RSS is the sum of endpoint peak resident sets.}",
+            "\\caption{Systems profile from the uninstrumented timing campaign at $p=1024$. CPU is the sum of initiator and responder process utilization; CPU-ms/pair is the corresponding total process CPU cost; RSS is the sum of same-snapshot synchronized endpoint aggregate samples.}",
             "\\label{tab:native-systems-generated}",
             "\\small",
             "\\begin{tabular}{lrrlrrrrr}",
             "\\toprule",
-            "Route & $n$ & $k$ & Configuration & CPU (\\%) & CPU-ms/pair & Peak RSS (MiB) & P95 (ms) & P99 (ms) \\\\",
+            "Route & $n$ & $k$ & Configuration & CPU (\\%) & CPU-ms/pair & Synchronized RSS (MiB) & P95 (ms) & P99 (ms) \\\\",
             "\\midrule",
         ])
         for row in systems:
             cpu = float(row["median_client_cpu_pct"]) + float(row["median_server_cpu_pct"])
             rss = (
-                float(row["median_client_process_peak_rss_sum_kb"])
-                + float(row["median_server_process_peak_rss_sum_kb"])
+                float(row["median_client_synchronized_peak_aggregate_rss_kb"])
+                + float(row["median_server_synchronized_peak_aggregate_rss_kb"])
             ) / 1024.0
             lines.append(
                 f"{routes[str(row['route'])]} & {int(row['participants'])} & "
@@ -1268,6 +1306,9 @@ def main() -> int:
             *generated_figures,
         ) if path.exists()
     ]
+    generated_asset_names = {
+        path.relative_to(out).as_posix() for path in assets
+    }
     manifest = {
         "schema": "oasis-paper-claim-evidence-v1",
         "evidence": [
@@ -1312,14 +1353,16 @@ def main() -> int:
                     "median_client_cpu_ms_per_completed_pair",
                     "median_server_cpu_ms_per_completed_pair",
                     "median_total_cpu_ms_per_completed_pair",
-                    "median_client_process_peak_rss_sum_kb",
-                    "median_server_process_peak_rss_sum_kb",
+                    "median_client_synchronized_peak_aggregate_rss_kb",
+                    "median_server_synchronized_peak_aggregate_rss_kb",
                     "median_client_context_switches",
                     "median_server_context_switches",
                 ],
                 "assets": [
-                    "timing_summary.csv", "figures/systems_profile.png",
-                    "paper_results.tex",
+                    asset for asset in (
+                        "timing_summary.csv", "figures/systems_profile.png",
+                        "paper_results.tex",
+                    ) if asset in generated_asset_names
                 ],
             },
             {
@@ -1357,6 +1400,8 @@ def main() -> int:
             },
         ],
     }
+    # Do not publish an empty claim when optional evidence was not supplied.
+    manifest["claims"] = retain_evidenced_claims(manifest["claims"])
     manifest_path = out / "CLAIM_TO_EVIDENCE.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     assets.append(manifest_path)

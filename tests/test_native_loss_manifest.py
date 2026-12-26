@@ -32,7 +32,7 @@ class NativeLossManifestTests(unittest.TestCase):
             "--route", "eu_to_us",
             "--campaign-id", "eu-loss2",
             "--loss-pct", loss,
-            "--service-port", "9000",
+            "--service-port", "9300",
             "--result", str(result),
             "--tc-evidence", str(evidence),
             "--out", str(output),
@@ -47,7 +47,7 @@ class NativeLossManifestTests(unittest.TestCase):
             self.write_result(result)
             evidence.write_text(
                 "oasis_netem_action=apply device=ens5 loss_pct=2 "
-                "service_port=9000\nqdisc netem loss 2%\n",
+                "service_port=9300\nqdisc netem loss 2%\n",
                 encoding="utf-8",
             )
             process = subprocess.run(
@@ -57,7 +57,7 @@ class NativeLossManifestTests(unittest.TestCase):
             self.assertEqual(process.returncode, 0, process.stderr)
             manifest = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(manifest["protocol_source_sha256"], "source-hash")
-            self.assertEqual(manifest["service_port"], 9000)
+            self.assertEqual(manifest["service_port"], 9300)
             self.assertEqual(
                 manifest["result_sha256"],
                 hashlib.sha256(result.read_bytes()).hexdigest(),
@@ -73,7 +73,7 @@ class NativeLossManifestTests(unittest.TestCase):
             self.write_result(result, schema="oasis-preswap-cloud-v7")
             evidence.write_text(
                 "oasis_netem_action=apply device=ens5 loss_pct=2 "
-                "service_port=9000\nqdisc netem loss 2%\n",
+                "service_port=9300\nqdisc netem loss 2%\n",
                 encoding="utf-8",
             )
             process = subprocess.run(
@@ -92,7 +92,7 @@ class NativeLossManifestTests(unittest.TestCase):
             self.write_result(result)
             evidence.write_text(
                 "oasis_netem_action=observe device=ens5 loss_pct=0 "
-                "service_port=9000\nqdisc fq_codel 0: root\n",
+                "service_port=9300\nqdisc fq_codel 0: root\n",
                 encoding="utf-8",
             )
             process = subprocess.run(
@@ -103,7 +103,7 @@ class NativeLossManifestTests(unittest.TestCase):
 
             evidence.write_text(
                 "oasis_netem_action=observe device=ens5 loss_pct=0 "
-                "service_port=9000\nqdisc netem 30: root loss 2%\n",
+                "service_port=9300\nqdisc netem 30: root loss 2%\n",
                 encoding="utf-8",
             )
             output.unlink()

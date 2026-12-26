@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import selectors
 import signal
 import socket
 import subprocess
@@ -145,21 +146,30 @@ def gateway_command(keys: Path, port: int, backend: str, manifest: Path,
 def pool_worker_command(backend: str, worker_index: int,
                         extra: tuple[str, ...]) -> list[str]:
     execution = 1 + worker_index
+    # Stable across worker replacement: the replacement must reopen the same
+    # journal namespace instead of generating fresh nonce state.
+    token = hashlib.sha256(f"{backend}|worker|{worker_index}".encode("ascii")).hexdigest()[:16]
     return [
         str(SERVER), *protocol_args(execution, worker_index),
-        "--port", "9000",
+        "--port", "9300",
         "--transport", "ipc",
         "--gateway-backend", backend,
         "--pool-worker-index", str(worker_index),
+        "--phase-journal", str(Path(backend.removeprefix("ipc://")).parent /
+                               f"phase-worker-{token}-{worker_index}"),
         *extra,
     ]
 
 
 def terminate(processes: list[subprocess.Popen[str]]) -> None:
     for process in processes:
+        if process is None:
+            continue
         if process.poll() is None:
             process.kill()
     for process in processes:
+        if process is None:
+            continue
         try:
             process.communicate(timeout=5)
         except subprocess.TimeoutExpired:
@@ -220,7 +230,9 @@ def gateway_exchange(root: Path, trusted: Path, client_identity: Path,
             else gateway_should_succeed
         )
         if should_succeed:
-            assert all(client.returncode == 0 for client in clients), client_results
+            assert all(client.returncode == 0 for client in clients), (
+                client_results, gateway_stdout, gateway_stderr,
+                worker_results)
             assert all(worker.returncode == 0 for worker in workers), worker_results
             assert gateway.returncode == 0, gateway_stderr
             assert f"GATEWAY_READY\t{worker_count}\t" in gateway_stdout
@@ -304,15 +316,15 @@ def overload_rejection(root: Path, trusted: Path) -> None:
 
 
 def completion_recovery_after_gateway_restart(root: Path, trusted: Path,
-                                             corrupt_count: bool = False) -> None:
+                                             damage: str | None = None) -> None:
     """Recover a persisted DONE after the serving gateway is replaced."""
     execution = 800
     port = free_port()
-    name = "manifest-restart-invalid" if corrupt_count else "manifest-restart"
+    name = f"manifest-restart-{damage or 'valid'}"
     manifest = root / f"{name}.txt"
     completion_dir = root / f"completion-{name}"
-    first_backend = f"ipc://{root / 'gateway-restart-first.sock'}"
-    second_backend = f"ipc://{root / 'gateway-restart-second.sock'}"
+    first_backend = f"ipc://{root / (name + '-first.sock')}"
+    second_backend = f"ipc://{root / (name + '-second.sock')}"
     write_manifest(manifest, execution, 1)
 
     first_gateway = subprocess.Popen(
@@ -325,8 +337,9 @@ def completion_recovery_after_gateway_restart(root: Path, trusted: Path,
         ),
         cwd=TPC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
+    first_worker_args = pool_worker_command(first_backend, 0, ())
     first_worker = subprocess.Popen(
-        pool_worker_command(first_backend, 0, ()), cwd=TPC,
+        first_worker_args, cwd=TPC,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
     client: subprocess.Popen[str] | None = None
@@ -348,16 +361,32 @@ def completion_recovery_after_gateway_restart(root: Path, trusted: Path,
         while time.monotonic() < deadline and not list(completion_dir.glob("*.done")):
             time.sleep(0.05)
         records = list(completion_dir.glob("*.done"))
-        assert len(records) == 1, "gateway did not persist DONE before timeout"
+        if len(records) != 1:
+            gateway_error = first_gateway.stderr.read() if first_gateway.stderr else ""
+            worker_error = first_worker.stderr.read() if first_worker.stderr else ""
+            raise AssertionError(
+                f"gateway did not persist DONE before timeout; "
+                f"gateway_rc={first_gateway.poll()} worker_rc={first_worker.poll()}; "
+                f"gateway={gateway_error!r} worker={worker_error!r}"
+            )
 
         first_gateway.kill()
         first_worker.kill()
         first_gateway.communicate(timeout=5)
         first_worker.communicate(timeout=5)
-        if corrupt_count:
-            frame = bytearray(records[0].read_bytes())
+        frame = bytearray(records[0].read_bytes())
+        phase_dir = Path(first_worker_args[first_worker_args.index("--phase-journal") + 1])
+        parent_record = phase_dir / (frame[32:64].hex() + "-00030000.phase")
+        parent_deadline = int.from_bytes(parent_record.read_bytes()[48:56], "big")
+        assert int.from_bytes(frame[-8:], "big") == parent_deadline
+        if damage == "count":
             # Canonical header stores the big-endian item count at offset 12.
             frame[12:16] = (COUNT + 1).to_bytes(4, "big")
+        elif damage == "expired":
+            frame[-8:] = (int(time.time()) - 1).to_bytes(8, "big")
+        elif damage == "legacy":
+            del frame[-8:]
+        if damage is not None:
             records[0].write_bytes(frame)
         time.sleep(0.2)
 
@@ -376,7 +405,7 @@ def completion_recovery_after_gateway_restart(root: Path, trusted: Path,
         client_stdout, client_stderr = client.communicate(timeout=20)
         gateway_stdout, gateway_stderr = second_gateway.communicate(timeout=10)
         worker_stdout, worker_stderr = second_worker.communicate(timeout=10)
-        if corrupt_count:
+        if damage is not None:
             assert client.returncode != 0, client_stdout
             assert "RESOURCE_RESULT" not in client_stdout
             assert second_gateway.returncode != 0, gateway_stdout
@@ -397,6 +426,121 @@ def completion_recovery_after_gateway_restart(root: Path, trusted: Path,
         assert int(fields[14]) == 0
     finally:
         terminate(processes)
+
+
+def worker_recovery_after_crash(root: Path, trusted: Path,
+                                crash_args: tuple[str, ...] = (
+                                    "--crash-after-journal",),
+                                mode: str = MODE) -> None:
+    """Replace a worker and require replay to advance only from durable state."""
+    execution = 900
+    port = free_port()
+    suffix = mode + "-" + "-".join(crash_args).replace("--", "").replace(" ", "-")
+    manifest = root / ("manifest-worker-recovery-" + suffix + ".txt")
+    token = hashlib.sha256(suffix.encode("ascii")).hexdigest()[:16]
+    backend = f"ipc://{root / ('worker-recovery-' + token + '.sock')}"
+    write_manifest(manifest, execution, 1)
+    gateway = subprocess.Popen(
+        gateway_command(trusted, port, backend, manifest, 1, 1,
+                        extra=("--completion-grace-ms", "500", "--mode", mode,
+                               "--io-timeout-ms", "20000")),
+        cwd=TPC, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    worker_options = ("--mode", mode, "--io-timeout-ms", "15000")
+    worker = subprocess.Popen(pool_worker_command(
+        backend, 0, (*crash_args, *worker_options)), cwd=TPC,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True)
+    replacement = None
+    client = None
+    try:
+        with selectors.DefaultSelector() as ready:
+            ready.register(gateway.stdout, selectors.EVENT_READ)
+            assert ready.select(10), (mode, crash_args, "gateway readiness timeout")
+            assert gateway.stdout.readline().startswith("GATEWAY_READY\t1\t"), (
+                mode, crash_args, "gateway did not register the worker")
+        client = subprocess.Popen(client_command(trusted, trusted, port, execution)
+                                  + ["--mode", mode, "--io-timeout-ms", "15000",
+                                     "--completion-ack-timeout-ms", "15000"],
+                                  cwd=TPC, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, text=True)
+        journal_dir = root / ("phase-worker-" + hashlib.sha256(
+            f"{backend}|worker|0".encode("ascii")).hexdigest()[:16] + "-0")
+        try:
+            worker_stdout, worker_stderr = worker.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            processes = (worker, client, gateway)
+            for process in processes:
+                if process.poll() is None:
+                    process.kill()
+            details = [(process.pid, process.communicate(timeout=5))
+                       for process in processes]
+            raise AssertionError(("worker did not reach crash checkpoint",
+                                  mode, crash_args, details))
+        assert worker.returncode == 99, (worker.returncode, worker_stdout,
+                                         worker_stderr, crash_args)
+        before_records = {path.name: path.read_bytes()
+                          for path in journal_dir.glob("*.phase")}
+        checkpoint = crash_args[-1]
+        phase = {"commit": 0x20002, "open": 0x20004,
+                 "final": 0x10005, "done": 0x20006,
+                 "--crash-after-journal": 0x20002}[checkpoint]
+        assert any(int.from_bytes(raw[40:48], "big") == phase
+                   for raw in before_records.values()), (mode, checkpoint)
+        replacement = subprocess.Popen(pool_worker_command(backend, 0, worker_options),
+                                        cwd=TPC, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, text=True)
+        try:
+            client_stdout, client_stderr = client.communicate(timeout=20)
+        except subprocess.TimeoutExpired:
+            for proc in (client, gateway, replacement):
+                if proc.poll() is None:
+                    proc.kill()
+            details = [proc.communicate(timeout=5) for proc in
+                       (client, gateway, replacement)]
+            raise AssertionError(("recovery timed out", crash_args, details))
+        gateway_stdout, gateway_stderr = gateway.communicate(timeout=10)
+        replacement_stdout, replacement_stderr = replacement.communicate(timeout=10)
+        # At the OPEN checkpoint per-item framing has persisted only the
+        # first opening. The coalesced modes persist the full vector.
+        should_finish = phase in (0x10005, 0x20006) or (
+            phase == 0x20004 and mode not in {
+                "reference-itemwise", "overlapped-independent-itemwise"})
+        assert (client.returncode == 0) == should_finish, (
+            client.returncode, client_stdout, client_stderr,
+            gateway_stdout, gateway_stderr, replacement_stdout, replacement_stderr
+        )
+        assert gateway.returncode == 0, (
+            mode, checkpoint, gateway_stdout, gateway_stderr,
+            replacement_stdout, replacement_stderr)
+        assert (replacement.returncode == 0) == should_finish, (replacement_stdout, replacement_stderr)
+        assert ("RESOURCE_RESULT" in client_stdout) == should_finish, (client_stdout, client_stderr)
+        assert "SERVER_RESOURCE_RESULT" in replacement_stdout, (replacement_stdout, replacement_stderr)
+        assert "GATEWAY_RESULT\t1\t1\t" in gateway_stdout, (gateway_stdout, gateway_stderr)
+        # Persisted request, commitment, opening, proof and salt bytes
+        # are immutable across replacement, not merely accepted outputs.
+        for name, raw in before_records.items():
+            assert (journal_dir / name).read_bytes() == raw, (mode, checkpoint, name)
+        assert not list(journal_dir.glob("*-00000000.phase"))
+        if not should_finish:
+            assert len(list(journal_dir.glob("*-00030001.phase"))) == 1
+            assert not list(journal_dir.glob("*-00020006.phase"))
+            assert {record.name for record in journal_dir.glob("*-00020004.phase")} == {
+                name for name in before_records if name.endswith("-00020004.phase")
+            }
+        if should_finish and mode.endswith("-batch-verification"):
+            audits = [line.split("\t") for line in replacement_stdout.splitlines()
+                      if line.startswith("SERVER_VERIFIER_AUDIT\t")]
+            assert len(audits) == 1, (mode, checkpoint, replacement_stdout)
+            status_records = [path.read_bytes() for path in journal_dir.glob("*.phase")
+                              if int.from_bytes(path.read_bytes()[40:48], "big") == 0x20008]
+            assert len(status_records) == 1, (mode, checkpoint)
+            status_frame = status_records[0][68:]
+            assert audits[0][4] == status_frame[64:96].hex(), (mode, checkpoint)
+            assert audits[0][5] == status_frame[96:128].hex(), (mode, checkpoint)
+    finally:
+        terminate([gateway, worker, replacement, client] if client else
+                  [gateway, worker, replacement])
 
 
 def main() -> int:
@@ -457,9 +601,29 @@ def main() -> int:
             client_extra=("--inject-bad-final",),
             gateway_should_succeed=True,
         )
+        overlapped = ("--mode", "overlapped-independent-itemwise")
+        gateway_exchange(
+            root, trusted, trusted, pair_count=1,
+            execution_base=650, should_succeed=False,
+            client_extra=(*overlapped, "--inject-bad-final"),
+            worker_extra=overlapped, gateway_extra=overlapped,
+            gateway_should_succeed=True,
+        )
         overload_rejection(root, trusted)
         completion_recovery_after_gateway_restart(root, trusted)
-        completion_recovery_after_gateway_restart(root, trusted, corrupt_count=True)
+        for damage in ("count", "expired", "legacy"):
+            completion_recovery_after_gateway_restart(root, trusted, damage)
+        for mode in (
+            "reference-itemwise", "overlapped-independent-itemwise",
+            "phase-coalesced-itemwise",
+            "batch-joint-presigning-itemwise", "phase-coalesced-batch-verification",
+            MODE,
+        ):
+            worker_recovery_after_crash(root, trusted, mode=mode)
+            for checkpoint in ("commit", "open", "final", "done"):
+                worker_recovery_after_crash(
+                    root, trusted, ("--crash-after-phase", checkpoint), mode=mode
+                )
 
         missing = [
             str(CLIENT), *protocol_args(104, 0), "--port", str(free_port()),

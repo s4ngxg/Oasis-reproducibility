@@ -7,14 +7,22 @@ OASIS="$ROOT/vendor/oasis-linear"
 
 python3 "$ROOT/scripts/verify_upstream.py"
 python3 "$ROOT/scripts/verify_oasis_core.py"
-python3 -m unittest discover -s "$ROOT/tests" -v
-
 cmake -S "$TPC" -B "$TPC/build-full"
 cmake --build "$TPC/build-full" -j "${BUILD_JOBS:-2}"
+python3 -m unittest discover -s "$ROOT/tests" -v
 "$TPC/bin/batch_verifier_test"
 "$TPC/bin/joint_presign_test"
+"$TPC/bin/slas_verifier_benchmark" 15 3 1 >/dev/null
+SLAS_TEST_DIR=$(mktemp -d)
+trap 'rm -rf -- "$SLAS_TEST_DIR"' EXIT
+python3 "$ROOT/scripts/run_slas_swap_lock_study.py" --items 5 --trials 1 --warmup 0 \
+  --include-slas-swap \
+  --output "$SLAS_TEST_DIR/swap-lock.json"
 python3 "$ROOT/scripts/verify_independent_oracle.py"
 "$TPC/bin/completion_journal_test"
+"$TPC/bin/phase_journal_test"
+"$TPC/bin/gateway_replay_test"
+"$TPC/bin/worker_assignment_test"
 python3 "$ROOT/scripts/run_native_differential_campaign.py" \
   --vectors 16 --workers 2 \
   --out "$ROOT/results/native-differential-regression.json"

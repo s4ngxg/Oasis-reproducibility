@@ -38,7 +38,9 @@ interposer, or a sampling profiler. Each measured sample reports:
 - process CPU utilization and host CPU utilization at both endpoints;
 - p50, p95, and p99 pair completion time;
 - completed pairs/s, completed Pre-swap items/s, and application goodput;
-- current and peak aggregate RSS, voluntary/involuntary context switches,
+- sequential per-process RSS observations with PID identity, read span and
+  completeness metadata; synchronized aggregate RSS is reported only when a
+  separate same-snapshot source is available; voluntary/involuntary context switches,
   Linux scheduler wait from `/proc/self/schedstat`, active processes, sampled
   run-queue depth, launch skew, and Jain fairness across pair completion rates;
 - application frames, application bytes, and ZeroMQ send/receive calls.
@@ -47,8 +49,10 @@ interposer, or a sampling profiler. Each measured sample reports:
 
 Server resource state is isolated per configuration stage. Worker processes are
 long-lived only within that stage. Whole-stage CPU comes from gateway and worker
-process-lifetime counters; peak aggregate RSS comes from process sampling and
-is not obtained by summing repeated per-session observations of one worker.
+process-lifetime counters. `/proc/<pid>/status` reads are sequential and are
+never promoted to a simultaneous footprint; when exposed, cgroup
+`memory.current` is recorded as a separate current-gauge metric with explicit
+scope and source identity.
 
 ## Separate profiling campaigns
 
@@ -63,6 +67,12 @@ Instrumentation that materially perturbs timing is run separately:
   restricted to the single service port;
 - interface and TCP host-counter deltas are retained as diagnostics only because
   they may include unrelated host traffic.
+
+The final-evidence launcher exposes separate
+`discontinuity-allocation` and `discontinuity-syscall` profiles over the same
+grid as the timing discontinuity campaign (`n=3,5,6,7,8,9,12,16`, hence
+`k=5,9,11,13,15,17,23,31`). These profiles are diagnostic and must not be
+merged into primary latency evidence.
 
 The primary native transport does not use TLS. Consequently TLS-record count
 is reported as not applicable, not inferred as zero. The secondary OpenSSL

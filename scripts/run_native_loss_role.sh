@@ -22,15 +22,23 @@ AUTH_DIR=$4
 SERVER_IP=${5:-}
 [[ $ROLE == server || $ROLE == client ]] || usage
 [[ $ROUTE == eu_to_us || $ROUTE == sg_to_us ]] || usage
+[[ $CAMPAIGN_PREFIX =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$ ]] || {
+  echo "error: campaign prefix must be 1-128 letters, digits, underscores or hyphens, starting with a letter or digit" >&2
+  exit 2
+}
 if [[ $ROLE == client ]]; then
   [[ $# -eq 5 && -n $SERVER_IP ]] || usage
 else
   [[ $# -eq 4 ]] || usage
 fi
+[[ -d $AUTH_DIR ]] || {
+  echo "error: missing role-specific CURVE credential directory: $AUTH_DIR" >&2
+  exit 1
+}
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 OUTPUT_DIR=${OUTPUT_DIR:-"$ROOT/results/cloud/native-loss"}
-BASE_PORT=${BASE_PORT:-9000}
+BASE_PORT=${BASE_PORT:-9300}
 LOSS_VALUES=${LOSS_VALUES:-"0 2 5"}
 PARTICIPANTS=${PARTICIPANTS:-8}
 PAIRS=${PAIRS:-1}
@@ -38,6 +46,11 @@ TRIALS=${TRIALS:-50}
 WARMUP=${WARMUP:-5}
 MODES=${MODES:-"reference-itemwise,phase-coalesced-itemwise,batch-joint-presigning-itemwise,phase-coalesced-batch-verification,batch-joint-presigning-batch-verification"}
 mkdir -p "$OUTPUT_DIR"
+exec 9>"$OUTPUT_DIR/.${CAMPAIGN_PREFIX}-${ROLE}.launcher.lock"
+if ! flock -n 9; then
+  echo "error: native loss campaign is already running: $CAMPAIGN_PREFIX" >&2
+  exit 1
+fi
 ulimit -n 65535 2>/dev/null || true
 
 NETWORK_INTERFACE=${NETWORK_INTERFACE:-}
@@ -72,6 +85,39 @@ for LOSS in $LOSS_VALUES; do
   if ! awk -v loss="$LOSS" 'BEGIN { exit(loss == 0 ? 0 : 1) }'; then
     NETEM_REQUIRED=1
   fi
+done
+for LOSS in $LOSS_VALUES; do
+  LOSS_CANON=$(awk -v loss="$LOSS" 'BEGIN { printf "%.12g", loss }')
+  CAMPAIGN_ID="${CAMPAIGN_PREFIX}-loss${LOSS_CANON}"
+  for existing in \
+      "$OUTPUT_DIR/${CAMPAIGN_ID}-${ROLE}.json" \
+      "$OUTPUT_DIR/${CAMPAIGN_ID}-${ROLE}-tc.txt" \
+      "$OUTPUT_DIR/${CAMPAIGN_ID}-${ROLE}-manifest.json"; do
+    if [[ -e $existing || -L $existing ]]; then
+      echo "error: evidence already exists; choose a new campaign prefix: $existing" >&2
+      exit 1
+    fi
+  done
+done
+for LOSS in $LOSS_VALUES; do
+  LOSS_CANON=$(awk -v loss="$LOSS" 'BEGIN { printf "%.12g", loss }')
+  CAMPAIGN_ID="${CAMPAIGN_PREFIX}-loss${LOSS_CANON}"
+  PREFLIGHT_ARGS=(
+    --role "$ROLE" --route "$ROUTE" --campaign-id "$CAMPAIGN_ID"
+    --auth-dir "$AUTH_DIR" --participants "$PARTICIPANTS"
+    --concurrent-pairs "$PAIRS" --modes "$MODES" --trials "$TRIALS"
+    --warmup "$WARMUP" --base-port "$BASE_PORT"
+    --io-timeout-ms "${IO_TIMEOUT_MS:-900000}"
+    --process-timeout-seconds "${PROCESS_TIMEOUT_SECONDS:-930}"
+    --output "$OUTPUT_DIR/.${CAMPAIGN_ID}-${ROLE}.preflight.json"
+    --dry-run --validate-auth
+  )
+  if [[ $ROLE == server ]]; then
+    PREFLIGHT_ARGS+=(--bind 0.0.0.0)
+  else
+    PREFLIGHT_ARGS+=(--host "$SERVER_IP")
+  fi
+  python3 "$ROOT/scripts/run_cloud_campaign.py" "${PREFLIGHT_ARGS[@]}" >/dev/null
 done
 if [[ $ROLE == client && $NETEM_REQUIRED == 1 ]]; then
   sudo -n true

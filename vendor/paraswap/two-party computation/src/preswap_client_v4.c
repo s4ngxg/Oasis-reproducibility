@@ -53,16 +53,22 @@ static int send_frame(void *socket, const uint8_t *frame, size_t length,
   return RLC_OK;
 }
 
+static int receive_frame(void *socket, uint8_t **frame, size_t *length,
+                         bench_result_t *result) {
+  if (bench_recv_frame(socket, frame, length) != RLC_OK) return RLC_ERR;
+  result->received_frames++;
+  result->receive_calls++;
+  result->bytes_received += *length;
+  return RLC_OK;
+}
+
 static int receive_expected(
     void *socket, bench_msg_type_t type, unsigned count, unsigned pair_id,
     unsigned first_ordinal, uint64_t execution_id,
     const uint8_t sid[BENCH_DIGEST_BYTES], uint8_t **frame, size_t *length,
     bench_result_t *result) {
   bench_header_t header;
-  if (bench_recv_frame(socket, frame, length) != RLC_OK) return RLC_ERR;
-  result->received_frames++;
-  result->receive_calls++;
-  result->bytes_received += *length;
+  if (receive_frame(socket, frame, length, result) != RLC_OK) return RLC_ERR;
   if (bench_read_header(*frame, *length, &header) != RLC_OK ||
       header.type != (uint32_t) type || header.count != count ||
       header.pair_id != pair_id || header.first_ordinal != first_ordinal ||
@@ -93,6 +99,7 @@ static int receive_done(void *socket, const bench_options_t *options,
                      sizeof(acknowledgement_timeout)) != 0) return RLC_ERR;
 
   for (attempt = 0; attempt <= options->completion_retries; attempt++) {
+    bench_header_t header;
     if (attempt != 0) {
       uint8_t query[BENCH_COMPLETION_FRAME_BYTES];
       struct timespec delay;
@@ -110,16 +117,18 @@ static int receive_done(void *socket, const bench_options_t *options,
       }
       if (send_frame(socket, query, sizeof(query), result) != RLC_OK) break;
     }
-    if (receive_expected(socket, BENCH_MSG_DONE, options->count,
-                         options->pair_id, 0, options->execution_id,
-                         transcript->parent_sid, &frame, &length,
-                         result) == RLC_OK &&
-        length == BENCH_COMPLETION_FRAME_BYTES &&
-        bench_digest_equal(frame + BENCH_HEADER_SIZE, expected)) {
-      status = RLC_OK;
-      free(frame);
-      frame = NULL;
-      break;
+    if (receive_frame(socket, &frame, &length, result) == RLC_OK &&
+        bench_read_header(frame, length, &header) == RLC_OK &&
+        header.count == options->count && header.pair_id == options->pair_id &&
+        header.first_ordinal == 0 && header.execution_id == options->execution_id &&
+        bench_digest_equal(header.sid, transcript->parent_sid)) {
+      if (header.type == BENCH_MSG_ABORT && length == BENCH_HEADER_SIZE) break;
+      if (header.type == BENCH_MSG_DONE &&
+          length == BENCH_COMPLETION_FRAME_BYTES &&
+          bench_digest_equal(frame + BENCH_HEADER_SIZE, expected)) {
+        status = RLC_OK;
+        break;
+      }
     }
     free(frame);
     frame = NULL;
@@ -159,6 +168,14 @@ static int allocate_session(client_session_t *session,
   if (client_key_proof == NULL) return RLC_ERR;
   if (bench_transcript_init(&session->transcript, options, base_client_public,
                             base_server_public) != RLC_OK) return RLC_ERR;
+  if (options->host_message_digests[0]) {
+    for (i = 0; i < options->count; ++i) {
+      printf("HOST_MESSAGE_DIGEST\t%u\t", i);
+      print_hex(session->transcript.message_digests + i * BENCH_DIGEST_BYTES,
+                BENCH_DIGEST_BYTES);
+      printf("\n");
+    }
+  }
   memcpy(session->client_key_proof, client_key_proof,
          BENCH_KEY_OWNERSHIP_PROOF_BYTES);
   session->commitments = calloc(options->count, sizeof(ec_t));
@@ -254,9 +271,9 @@ static int check_item_sid_prefix(const uint8_t **cursor, bench_mode_t mode,
 
 static const uint8_t *envelope_sid(const client_session_t *session,
                                    bench_mode_t mode, unsigned ordinal) {
-  return mode == BENCH_MODE_ORIGINAL_ITEMWISE
-             ? bench_active_sid(&session->transcript, mode, ordinal)
-             : session->transcript.parent_sid;
+  return bench_mode_is_coalesced(mode)
+             ? session->transcript.parent_sid
+             : bench_active_sid(&session->transcript, mode, ordinal);
 }
 
 static uint8_t *build_init(const bench_options_t *options,
@@ -742,7 +759,87 @@ cleanup:
   return status;
 }
 
+static int run_overlapped(bob_state_t state, void *socket,
+                          const bench_options_t *options,
+                          bench_result_t *result, client_session_t *completed,
+                          const uint8_t client_key_proof[
+                              BENCH_KEY_OWNERSHIP_PROOF_BYTES]) {
+  client_session_t session = {0};
+  uint8_t progress[BENCH_MAX_OVERLAP_ITEMS] = {0};
+  uint8_t status_digest[BENCH_DIGEST_BYTES], completion[BENCH_DIGEST_BYTES];
+  uint8_t *frame = NULL;
+  size_t length = 0;
+  int status = RLC_ERR;
+  if (allocate_session(&session, options, state->bob_ec_pk->pk,
+                       state->tumbler_ec_pk->pk,
+                       client_key_proof) != RLC_OK) goto cleanup;
+
+  for (unsigned i = 0; i < options->count; i++) {
+    frame = build_init(options, &session, i, 1, &length);
+    if (frame == NULL || send_frame(socket, frame, length, result) != RLC_OK)
+      goto cleanup;
+    free(frame);
+    frame = NULL;
+  }
+  for (unsigned n = 0; n < 2 * options->count; n++) {
+    bench_header_t header;
+    if (receive_frame(socket, &frame, &length, result) != RLC_OK) goto cleanup;
+    if (bench_read_header(frame, length, &header) != RLC_OK ||
+        header.count != 1 || header.pair_id != options->pair_id ||
+        header.execution_id != options->execution_id ||
+        header.first_ordinal >= options->count ||
+        !bench_digest_equal(header.sid,
+                            envelope_sid(&session, options->mode,
+                                         header.first_ordinal))) goto cleanup;
+    unsigned i = header.first_ordinal;
+    if (header.type == BENCH_MSG_SERVER_COMMIT && progress[i] == 0) {
+      if (parse_commit(options, &session, i, 1, frame, length,
+                       state->tumbler_ec_pk->pk) != RLC_OK) goto abort;
+      free(frame);
+      frame = build_client_nonce(options, &session, i, 1, result, &length);
+    } else if (header.type == BENCH_MSG_SERVER_OPEN && progress[i] == 1) {
+      bench_verify_metrics_t metrics = {0};
+      if (parse_open_and_prepare(state, options, &session, i, 1, frame,
+                                 length, result) != RLC_OK ||
+          !bench_joint_partial_verify(
+              session.server_partials[i], session.server_nonces[i],
+              session.transcript.server_public_keys[i], session.challenges[i],
+              &metrics)) goto abort;
+      add_verify_metrics(result, &metrics);
+      free(frame);
+      frame = build_final(options, &session, i, 1, &length);
+      if (frame && options->inject_bad_final && i == 0) frame[length - 1] ^= 1;
+    } else {
+      goto abort;
+    }
+    if (frame == NULL || send_frame(socket, frame, length, result) != RLC_OK)
+      goto cleanup;
+    progress[i]++;
+    free(frame);
+    frame = NULL;
+  }
+  if (bench_status_digest(NULL, 0, status_digest) != RLC_OK ||
+      bench_completion_digest(&session.transcript, status_digest,
+                              completion) != RLC_OK ||
+      receive_done(socket, options, &session.transcript, completion,
+                   result) != RLC_OK) goto cleanup;
+  if (options->host_output_fd >= 0) {
+    *completed = session;
+    memset(&session, 0, sizeof(session));
+  }
+  status = RLC_OK;
+  goto cleanup;
+abort:
+  abort_and_wait(socket, options, session.transcript.parent_sid, result);
+cleanup:
+  free(frame);
+  free_session(&session);
+  return status;
+}
+
 int main(int argc, char **argv) {
+  if (argc == 2 && !strcmp(argv[1], "--pedersen-generator-sec1"))
+    return bench_print_pedersen_generator();
   int result_status = RLC_OK;
   void *context = NULL;
   void *socket = NULL;
@@ -805,7 +902,10 @@ int main(int argc, char **argv) {
     result.setup_ns = bench_monotonic_ns() - process_started;
     if (bench_resource_mark(&resource_before) != RLC_OK) RLC_THROW(ERR_CAUGHT);
     started = bench_monotonic_ns();
-    if ((options.mode == BENCH_MODE_ORIGINAL_ITEMWISE
+    if ((options.mode == BENCH_MODE_OVERLAPPED_ITEMWISE
+             ? run_overlapped(state, socket, &options, &result,
+                              &completed, client_key_proof)
+         : options.mode == BENCH_MODE_ORIGINAL_ITEMWISE
              ? run_pipelined(state, socket, &options, &result,
                              &completed, client_key_proof)
              : run_coalesced(state, socket, &options, &result,

@@ -13,14 +13,14 @@ active client's public `/32`. Run EU and Singapore sequentially.
 On the US responder, start the matching role first:
 
 ```bash
-BASE_PORT=9000 bash scripts/run_reduced_wan_role.sh \
+BASE_PORT=9300 bash scripts/run_reduced_wan_role.sh \
   server eu_to_us oasis-eu-reduced "$HOME/oasis-curve-eu/responder"
 ```
 
 On the EU client:
 
 ```bash
-BASE_PORT=9000 bash scripts/run_reduced_wan_role.sh \
+BASE_PORT=9300 bash scripts/run_reduced_wan_role.sh \
   client eu_to_us oasis-eu-reduced \
   "$HOME/oasis-curve-eu/initiator" US_PUBLIC_IP
 ```

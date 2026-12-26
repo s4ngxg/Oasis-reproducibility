@@ -87,8 +87,9 @@ The live transport creates random client/server master shares and derives
 role/item/arc-separated address shares. Public adaptor statements use the
 artifact-defined, domain-separated SHA-256 try-and-increment map over
 secp256k1, so the Pre-swap peers are not given their discrete logarithms. The
-variable-time map is used only for public benchmark inputs. A separate
-deterministic conformance fixture
+variable-time map is used only for public benchmark inputs. The Pedersen
+second generator is a pinned compressed point with a known-answer test. A
+separate deterministic conformance fixture
 constructs known witnesses solely to test Adapt/Extract compatibility; those
 fixture derivations are not wallet key-generation logic.
 

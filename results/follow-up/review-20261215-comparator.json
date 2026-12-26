@@ -1,0 +1,5125 @@
+{
+  "schema": "oasis-overlapped-comparator-aws-recovery-v1",
+  "scope": "Component benchmark; Singapore is split by whole cells across two measurement periods.",
+  "inference": "Within-cell paired contrasts; no pairing or pooling of trials across campaign IDs. Holm across routes and contrasts within each metric regime.",
+  "analysis_sha256": {
+    "analyze_comparator_recovery.py": "a6b45f7c0c930c115c53cffb9aba557b627a95d7501faeee0a4c34b670d3796a",
+    "analyze_overlapped_comparator.py": "4eef008c2d3335783bb83f156f39278c20560f8793acdac328f8ba7b34adb0ce",
+    "analyze_cloud_results.py": "1f71d9efba3ac1ea8980f73beec3d86ce498b706b682c1c92c3760b22ae6989e"
+  },
+  "inputs": {
+    "eu_to_us": {
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "binary_sha256": {
+        "client": "066eb59a0ab7df9aa743dae2e1f52f07db4ac1c3152d984c11390284859962a0",
+        "server": "a1cbee89cf16e853a11dc7434bd74086e0fdc8a3cd26d8d086e466c99b87f2af",
+        "gateway": "ae9fd3b72e7cc26800da1496d9bbbe92890b1387d96e3a89a9ee948f105619ce"
+      },
+      "client_json_sha256": "900ec61e38df5652a1a265de6b8f800579abb8e5755a5a3a58f891dbf4cf63f4",
+      "server_json_sha256": "5a7c8de3a27dc04a2158dae53b48d99fbff18582bcf5430439613f6877eadeac"
+    },
+    "sg_to_us_original": {
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "route": "sg_to_us",
+      "completed_cells": [
+        [
+          5,
+          1
+        ],
+        [
+          5,
+          64
+        ],
+        [
+          5,
+          128
+        ],
+        [
+          5,
+          1024
+        ],
+        [
+          6,
+          1
+        ],
+        [
+          6,
+          64
+        ],
+        [
+          6,
+          128
+        ],
+        [
+          6,
+          1024
+        ],
+        [
+          7,
+          1
+        ],
+        [
+          7,
+          64
+        ],
+        [
+          7,
+          128
+        ],
+        [
+          7,
+          1024
+        ],
+        [
+          8,
+          1
+        ],
+        [
+          8,
+          64
+        ],
+        [
+          8,
+          128
+        ],
+        [
+          8,
+          1024
+        ],
+        [
+          16,
+          1
+        ],
+        [
+          16,
+          64
+        ]
+      ],
+      "missing_cells": [
+        [
+          16,
+          128
+        ],
+        [
+          16,
+          1024
+        ]
+      ],
+      "recorded_samples": [
+        2244,
+        2243
+      ],
+      "role_json_sha256": [
+        "2393a6f87b4127945a687ba5e71c4d6f3c19edca5dd79acae41024637557ab4f",
+        "e2e11ca11397867b7557ab10ea361ca4fc608cf65962c75afd24b445af6fead4"
+      ],
+      "endpoint_context": [
+        {
+          "binary_sha256": "066eb59a0ab7df9aa743dae2e1f52f07db4ac1c3152d984c11390284859962a0",
+          "gateway_binary_sha256": "ae9fd3b72e7cc26800da1496d9bbbe92890b1387d96e3a89a9ee948f105619ce",
+          "host_product_uuid": "unknown",
+          "hostname": "ip-172-31-10-129",
+          "kernel": "7.0.0-1021-aws",
+          "aws_instance_id": "i-0dbf3f10e5165e999",
+          "transport_security": {
+            "mechanism": "ZeroMQ CURVE",
+            "authorization": "ZAP public-key allowlist",
+            "zap_domain": "PARASWAP-OASIS-PRESWAP-v1",
+            "initiator_public_key_sha256": "8aa6657c56aa125f0847b747e9cd76c720ceac7107490aa4c465641312e88af4",
+            "responder_public_key_sha256": "c8e9bd8d30b6745a1700f42fd080b5f362f1526f7540d77aa094a4a2577d6d4e",
+            "tls_records": "not-applicable",
+            "tls_session_reuse": "not-applicable-native-transport-is-not-tls",
+            "curve_connection_lifecycle": "one mutually authenticated CURVE/TCP connection per participant-pair execution, reused for every logical frame of that execution"
+          },
+          "runtime": {
+            "service_port": 9300,
+            "public_listener_count": 1,
+            "session_routing_key": "authenticated connection + pair_id + execution_id",
+            "connection_lifecycle": "one connection per participant-pair execution; shared across all item phases and never shared across participant pairs",
+            "io_timeout_ms": 900000,
+            "completion_ack_timeout_ms": 5000,
+            "completion_retries": 3,
+            "completion_retry_delay_ms": 1000,
+            "completion_recovery": "durable responder journal plus SID- and digest-bound replay query",
+            "process_timeout_seconds": 930,
+            "bind_grace_ms": 250,
+            "client_stage_delay_ms": 500,
+            "profile_sample_interval_ms": 5,
+            "worker_count": 4,
+            "worker_count_policy": "explicit",
+            "max_queue": 0,
+            "max_queue_policy": "complete-stage-workload",
+            "profiling_mode": "timing",
+            "context_encoding": "OASIS-CONTEXT-v1",
+            "context_epoch": 1,
+            "context_expiry": 3600,
+            "worker_phase_journal_policy": "cached-replies-no-persisted-nonce-scalars",
+            "gateway_completion_expiry": "immutable-worker-parent-deadline",
+            "profile_output_dir": null
+          }
+        },
+        {
+          "binary_sha256": "a1cbee89cf16e853a11dc7434bd74086e0fdc8a3cd26d8d086e466c99b87f2af",
+          "gateway_binary_sha256": "ae9fd3b72e7cc26800da1496d9bbbe92890b1387d96e3a89a9ee948f105619ce",
+          "host_product_uuid": "unknown",
+          "hostname": "ip-172-31-9-136",
+          "kernel": "7.0.0-1021-aws",
+          "aws_instance_id": "i-04c6c4c869069fa09",
+          "transport_security": {
+            "mechanism": "ZeroMQ CURVE",
+            "authorization": "ZAP public-key allowlist",
+            "zap_domain": "PARASWAP-OASIS-PRESWAP-v1",
+            "initiator_public_key_sha256": "8aa6657c56aa125f0847b747e9cd76c720ceac7107490aa4c465641312e88af4",
+            "responder_public_key_sha256": "c8e9bd8d30b6745a1700f42fd080b5f362f1526f7540d77aa094a4a2577d6d4e",
+            "tls_records": "not-applicable",
+            "tls_session_reuse": "not-applicable-native-transport-is-not-tls",
+            "curve_connection_lifecycle": "one mutually authenticated CURVE/TCP connection per participant-pair execution, reused for every logical frame of that execution"
+          },
+          "runtime": {
+            "service_port": 9300,
+            "public_listener_count": 1,
+            "session_routing_key": "authenticated connection + pair_id + execution_id",
+            "connection_lifecycle": "one connection per participant-pair execution; shared across all item phases and never shared across participant pairs",
+            "io_timeout_ms": 900000,
+            "completion_ack_timeout_ms": 5000,
+            "completion_retries": 3,
+            "completion_retry_delay_ms": 1000,
+            "completion_recovery": "durable responder journal plus SID- and digest-bound replay query",
+            "process_timeout_seconds": 930,
+            "bind_grace_ms": 250,
+            "client_stage_delay_ms": 500,
+            "profile_sample_interval_ms": 5,
+            "worker_count": 4,
+            "worker_count_policy": "explicit",
+            "max_queue": 0,
+            "max_queue_policy": "complete-stage-workload",
+            "profiling_mode": "timing",
+            "context_encoding": "OASIS-CONTEXT-v1",
+            "context_epoch": 1,
+            "context_expiry": 3600,
+            "worker_phase_journal_policy": "cached-replies-no-persisted-nonce-scalars",
+            "gateway_completion_expiry": "immutable-worker-parent-deadline",
+            "profile_output_dir": null
+          }
+        }
+      ]
+    },
+    "sg_to_us_recovery": {
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "route": "sg_to_us",
+      "completed_cells": [
+        [
+          16,
+          128
+        ],
+        [
+          16,
+          1024
+        ]
+      ],
+      "missing_cells": [],
+      "recorded_samples": [
+        240,
+        240
+      ],
+      "role_json_sha256": [
+        "bbf520fe7130bb1f9c9567bd4e19bdda9762516fe4afd9257db2820e2888db0b",
+        "8049718e8c9065024b95f9dee10362f3fd1767e69efe9bfc8a0ebcc565b90aef"
+      ],
+      "endpoint_context": [
+        {
+          "binary_sha256": "066eb59a0ab7df9aa743dae2e1f52f07db4ac1c3152d984c11390284859962a0",
+          "gateway_binary_sha256": "ae9fd3b72e7cc26800da1496d9bbbe92890b1387d96e3a89a9ee948f105619ce",
+          "host_product_uuid": "unknown",
+          "hostname": "ip-172-31-10-129",
+          "kernel": "7.0.0-1021-aws",
+          "aws_instance_id": "i-0dbf3f10e5165e999",
+          "transport_security": {
+            "mechanism": "ZeroMQ CURVE",
+            "authorization": "ZAP public-key allowlist",
+            "zap_domain": "PARASWAP-OASIS-PRESWAP-v1",
+            "initiator_public_key_sha256": "8aa6657c56aa125f0847b747e9cd76c720ceac7107490aa4c465641312e88af4",
+            "responder_public_key_sha256": "c8e9bd8d30b6745a1700f42fd080b5f362f1526f7540d77aa094a4a2577d6d4e",
+            "tls_records": "not-applicable",
+            "tls_session_reuse": "not-applicable-native-transport-is-not-tls",
+            "curve_connection_lifecycle": "one mutually authenticated CURVE/TCP connection per participant-pair execution, reused for every logical frame of that execution"
+          },
+          "runtime": {
+            "service_port": 9300,
+            "public_listener_count": 1,
+            "session_routing_key": "authenticated connection + pair_id + execution_id",
+            "connection_lifecycle": "one connection per participant-pair execution; shared across all item phases and never shared across participant pairs",
+            "io_timeout_ms": 900000,
+            "completion_ack_timeout_ms": 5000,
+            "completion_retries": 3,
+            "completion_retry_delay_ms": 1000,
+            "completion_recovery": "durable responder journal plus SID- and digest-bound replay query",
+            "process_timeout_seconds": 930,
+            "bind_grace_ms": 250,
+            "client_stage_delay_ms": 500,
+            "profile_sample_interval_ms": 5,
+            "worker_count": 4,
+            "worker_count_policy": "explicit",
+            "max_queue": 0,
+            "max_queue_policy": "complete-stage-workload",
+            "profiling_mode": "timing",
+            "context_encoding": "OASIS-CONTEXT-v1",
+            "context_epoch": 1,
+            "context_expiry": 3600,
+            "worker_phase_journal_policy": "cached-replies-no-persisted-nonce-scalars",
+            "gateway_completion_expiry": "immutable-worker-parent-deadline",
+            "profile_output_dir": null
+          }
+        },
+        {
+          "binary_sha256": "a1cbee89cf16e853a11dc7434bd74086e0fdc8a3cd26d8d086e466c99b87f2af",
+          "gateway_binary_sha256": "ae9fd3b72e7cc26800da1496d9bbbe92890b1387d96e3a89a9ee948f105619ce",
+          "host_product_uuid": "unknown",
+          "hostname": "ip-172-31-9-136",
+          "kernel": "7.0.0-1021-aws",
+          "aws_instance_id": "i-04c6c4c869069fa09",
+          "transport_security": {
+            "mechanism": "ZeroMQ CURVE",
+            "authorization": "ZAP public-key allowlist",
+            "zap_domain": "PARASWAP-OASIS-PRESWAP-v1",
+            "initiator_public_key_sha256": "8aa6657c56aa125f0847b747e9cd76c720ceac7107490aa4c465641312e88af4",
+            "responder_public_key_sha256": "c8e9bd8d30b6745a1700f42fd080b5f362f1526f7540d77aa094a4a2577d6d4e",
+            "tls_records": "not-applicable",
+            "tls_session_reuse": "not-applicable-native-transport-is-not-tls",
+            "curve_connection_lifecycle": "one mutually authenticated CURVE/TCP connection per participant-pair execution, reused for every logical frame of that execution"
+          },
+          "runtime": {
+            "service_port": 9300,
+            "public_listener_count": 1,
+            "session_routing_key": "authenticated connection + pair_id + execution_id",
+            "connection_lifecycle": "one connection per participant-pair execution; shared across all item phases and never shared across participant pairs",
+            "io_timeout_ms": 900000,
+            "completion_ack_timeout_ms": 5000,
+            "completion_retries": 3,
+            "completion_retry_delay_ms": 1000,
+            "completion_recovery": "durable responder journal plus SID- and digest-bound replay query",
+            "process_timeout_seconds": 930,
+            "bind_grace_ms": 250,
+            "client_stage_delay_ms": 500,
+            "profile_sample_interval_ms": 5,
+            "worker_count": 4,
+            "worker_count_policy": "explicit",
+            "max_queue": 0,
+            "max_queue_policy": "complete-stage-workload",
+            "profiling_mode": "timing",
+            "context_encoding": "OASIS-CONTEXT-v1",
+            "context_epoch": 1,
+            "context_expiry": 3600,
+            "worker_phase_journal_policy": "cached-replies-no-persisted-nonce-scalars",
+            "gateway_completion_expiry": "immutable-worker-parent-deadline",
+            "profile_output_dir": null
+          }
+        }
+      ]
+    }
+  },
+  "mode_rows": [
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 1032.532958
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 886.445054
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 803.416883
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 802.8472885
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 813.0860235
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 812.2550895
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 10475.909271
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 8103.735105
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 4891.355631
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 4882.6199455
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 5082.8236455
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 5087.5694735
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 20057.781661
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 15533.3953955
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 9046.627672
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 9053.4342115
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 9433.4484985
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 9451.750682
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 158244.4221405
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 121326.7856555
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 69336.0326925
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 69759.672508
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 72317.4567485
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 72150.3414995
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 1027.351921
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 859.2879295
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 787.820541
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 787.755755
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 790.495578
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 790.663844
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 11745.0642235
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 8907.241017
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 4568.394611
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 4564.0648955
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 4776.8467225
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 4758.689768
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 23180.0664495
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 17711.723408
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 8961.240386
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 9020.583654
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 9352.3649775
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 9412.6729385
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 185329.0346755
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 145443.011791
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 70789.4763975
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 70928.129312
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 74471.197095
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 73604.668758
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 1074.563612
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 869.851536
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 792.120395
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 793.843428
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 792.6822515
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 793.6939305
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 13340.683648
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 10773.5262655
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 4856.7758545
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 4926.227009
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 5019.9948775
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 5117.1801775
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 26088.997259
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 20801.2560885
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 9265.8283935
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 9185.511555
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 9552.8423515
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 9593.1802185
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 209993.419421
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 172410.3485265
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 72327.9185815
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 73125.969403
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 74791.96695
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 74698.9364085
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 1384.607474
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 1161.6873975
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 1070.275503
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 1071.0426755
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 1071.3976995
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 1070.2706905
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 15113.1883675
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 12159.392374
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 5221.383158
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 5191.5541835
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 5317.0300575
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 5241.84455
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 29647.020058
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 24201.610132
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 9568.12901
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 9605.9377465
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 9943.8792435
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 9946.573675
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 234608.85008
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 199662.738667
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 73957.1645405
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 74136.7780495
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 76444.7901845
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 77343.800899
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 1807.4849505
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 1551.1342255
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 1321.0553735
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 1321.3513295
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 1314.2432415
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 1313.239155
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 27464.4742315
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 24915.4063965
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 6125.666667
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 6220.898048
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 6194.610169
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 6261.312027
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 53950.6072735
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 48778.984545
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 11198.99804
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 11129.0356965
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 11140.7475025
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 11498.8262375
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 484338.7297075
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 419983.569902
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 102292.096371
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 86100.5806635
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 85940.199623
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 85904.7853255
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 2045.919154
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 1918.125638
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 1821.2048045
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 1814.4622405
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 1821.4295045
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 1826.5039635
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 15168.7792805
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 12044.459472
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 9648.8422065
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 9690.6776835
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 9903.5075715
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 9917.367165
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 28243.1921805
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 22493.98572
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 17921.4887425
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 17902.2612745
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 18243.95331
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 18262.743158
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 218972.641955
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 170885.9080625
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 134038.818434
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 134005.895713
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 136677.3694545
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 136700.2432815
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 2243.9775685
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 2026.8476985
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 1803.340876
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 1800.7735485
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 1805.745219
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 1817.1444705
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 19064.4495835
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 13168.1438595
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 9450.222723
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 9472.109086
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 9672.9546415
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 9827.237098
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 36656.7645875
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 24939.8690695
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 17843.300945
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 17773.6076645
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 18110.838498
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 18186.2769355
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 292974.576175
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 189850.459023
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 135753.986487
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 135299.4001195
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 137541.5059215
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 138267.0354825
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 2373.297887
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 2021.337216
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 1838.734839
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 1830.291576
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 1811.1677045
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 1830.377156
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 20571.3014415
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 13716.609337
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 9566.0892735
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 9595.146565
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 9682.165268
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 9706.933621
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 39697.401884
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 26062.3929705
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 18012.9942855
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 17944.345214
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 18390.8295815
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 18254.949887
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 315826.598533
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 199809.466188
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 136568.099314
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 137467.286211
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 139733.3314495
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 138650.6716265
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 2477.394871
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 2061.3785175
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 1816.068778
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 1814.903586
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 1811.3880945
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 1804.0520275
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 22466.305591
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 14493.547262
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 9846.2434025
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 9820.2466015
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 10046.9514675
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 9972.074427
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 43597.4136435
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 27691.3371445
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 18231.7974305
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 18189.866361
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 18552.192642
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 18560.293387
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 349301.282061
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 214219.0998795
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 138433.3233565
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 139078.844067
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 141254.41619
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 140241.145415
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 3361.837986
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 2665.405287
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 2257.5444625
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 2260.9977205
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 2258.141057
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 2245.727081
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 33479.0919335
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 25821.151166
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 10943.477425
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 10853.353924
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 10925.7533175
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 10825.035731
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 64464.6070515
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 48894.9928665
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 19522.761809
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 19571.1997775
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 19515.2856065
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 19575.0619345
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "reference-itemwise",
+      "median_ms": 555190.4792495
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "overlapped-independent-itemwise",
+      "median_ms": 418980.231499
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-itemwise",
+      "median_ms": 195543.8984015
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-itemwise",
+      "median_ms": 149517.743644
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "phase-coalesced-batch-verification",
+      "median_ms": 157188.786842
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "mode": "batch-joint-presigning-batch-verification",
+      "median_ms": 148908.0881875
+    }
+  ],
+  "paired_effects": [
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 13.761087010456325,
+      "median_reduction_ci95_pct": [
+        13.410044900202788,
+        14.18181262748805
+      ],
+      "median_difference_ms": 142.087301,
+      "median_difference_ci95_ms": [
+        135.65450249999998,
+        146.1200875
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 8.047637694435446,
+      "median_reduction_ci95_pct": [
+        7.654620565611198,
+        8.51947578471727
+      ],
+      "median_difference_ms": 71.16653249999999,
+      "median_difference_ci95_ms": [
+        67.662183,
+        75.7755175
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 22.744686111672383,
+      "median_reduction_ci95_pct": [
+        22.27936410132174,
+        22.942655610459674
+      ],
+      "median_difference_ms": 2387.1579810000003,
+      "median_difference_ci95_ms": [
+        2328.0902805,
+        2415.0877615
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 37.01593145732224,
+      "median_reduction_ci95_pct": [
+        36.82132044079796,
+        37.38857996981568
+      ],
+      "median_difference_ms": 3007.0464465,
+      "median_difference_ci95_ms": [
+        2974.501797,
+        3040.4159215
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 22.839861142178332,
+      "median_reduction_ci95_pct": [
+        22.090454197452665,
+        23.31760725290817
+      ],
+      "median_difference_ms": 4591.3548654999995,
+      "median_difference_ci95_ms": [
+        4451.529114999999,
+        4695.894789
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 39.18282858559995,
+      "median_reduction_ci95_pct": [
+        38.89800713588491,
+        39.52711682612518
+      ],
+      "median_difference_ms": 6090.532327,
+      "median_difference_ci95_ms": [
+        6005.1324085,
+        6148.054199
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 23.347156035914214,
+      "median_reduction_ci95_pct": [
+        23.110235989822293,
+        23.907840049293256
+      ],
+      "median_difference_ms": 36907.895734000005,
+      "median_difference_ci95_ms": [
+        36401.028508999996,
+        37911.1053085
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 40.53536020399555,
+      "median_reduction_ci95_pct": [
+        40.372458381796626,
+        40.74382189954548
+      ],
+      "median_difference_ms": 49169.49407650001,
+      "median_difference_ci95_ms": [
+        48674.017955,
+        49431.5129465
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 16.022860048510463,
+      "median_reduction_ci95_pct": [
+        13.370818851132784,
+        17.902636454128924
+      ],
+      "median_difference_ms": 164.60807799999998,
+      "median_difference_ci95_ms": [
+        132.3442445,
+        187.15300150000002
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 8.292583078022172,
+      "median_reduction_ci95_pct": [
+        7.99483542086478,
+        8.367886475534586
+      ],
+      "median_difference_ms": 71.2561565,
+      "median_difference_ci95_ms": [
+        68.8462375,
+        71.8372395
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 24.213226380273717,
+      "median_reduction_ci95_pct": [
+        23.573204150203182,
+        24.535067690010678
+      ],
+      "median_difference_ms": 2836.592747,
+      "median_difference_ci95_ms": [
+        2765.0346445,
+        2895.31027
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 46.53626234159549,
+      "median_reduction_ci95_pct": [
+        46.14673779530027,
+        46.937221671708514
+      ],
+      "median_difference_ms": 4164.7949775,
+      "median_difference_ci95_ms": [
+        4085.4556245,
+        4202.797102500001
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 23.81563475904949,
+      "median_reduction_ci95_pct": [
+        23.236106815346897,
+        23.94885233505002
+      ],
+      "median_difference_ms": 5529.1467935,
+      "median_difference_ci95_ms": [
+        5396.1268855,
+        5555.508763
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 46.8168825138075,
+      "median_reduction_ci95_pct": [
+        46.21739294345946,
+        47.55336669948721
+      ],
+      "median_difference_ms": 8274.6434235,
+      "median_difference_ci95_ms": [
+        8189.8720495,
+        8466.454983
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 22.220901811512057,
+      "median_reduction_ci95_pct": [
+        20.835776873344617,
+        22.536753257616688
+      ],
+      "median_difference_ms": 41171.4327,
+      "median_difference_ci95_ms": [
+        38843.588394000006,
+        42046.57867
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 49.8401760930459,
+      "median_reduction_ci95_pct": [
+        49.02731732078098,
+        50.60062864537856
+      ],
+      "median_difference_ms": 72391.5045425,
+      "median_difference_ci95_ms": [
+        70264.3550755,
+        74407.1832455
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 18.926470357221348,
+      "median_reduction_ci95_pct": [
+        18.57715243781214,
+        20.10488012002355
+      ],
+      "median_difference_ms": 202.78344700000002,
+      "median_difference_ci95_ms": [
+        198.34416349999998,
+        218.19822950000002
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 8.474426969206121,
+      "median_reduction_ci95_pct": [
+        8.351685128946347,
+        8.976530998512448
+      ],
+      "median_difference_ms": 73.7098135,
+      "median_difference_ci95_ms": [
+        72.0336835,
+        78.0385715
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 19.99838378920085,
+      "median_reduction_ci95_pct": [
+        18.160011842942193,
+        21.288444374048726
+      ],
+      "median_difference_ms": 2700.7026585,
+      "median_difference_ci95_ms": [
+        2408.8722399999997,
+        2841.261148
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 52.44866010846036,
+      "median_reduction_ci95_pct": [
+        51.34980387821004,
+        54.317474437895086
+      ],
+      "median_difference_ms": 5655.410137000001,
+      "median_difference_ci95_ms": [
+        5471.1732055,
+        5849.322162500001
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 20.373363215964808,
+      "median_reduction_ci95_pct": [
+        20.057023010857506,
+        20.61185174544979
+      ],
+      "median_difference_ms": 5303.315995,
+      "median_difference_ci95_ms": [
+        5241.647188,
+        5362.071217000001
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 54.04073695138912,
+      "median_reduction_ci95_pct": [
+        53.712215971495155,
+        54.350529597131064
+      ],
+      "median_difference_ms": 11243.3594585,
+      "median_difference_ci95_ms": [
+        11154.743621,
+        11338.140062999999
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 18.063067905054034,
+      "median_reduction_ci95_pct": [
+        17.53260353672321,
+        18.607981385979752
+      ],
+      "median_difference_ms": 38144.4357115,
+      "median_difference_ci95_ms": [
+        36639.891933,
+        39447.192935
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 56.71639458773981,
+      "median_reduction_ci95_pct": [
+        56.41623924647091,
+        57.05319025604523
+      ],
+      "median_difference_ms": 97640.6661135,
+      "median_difference_ci95_ms": [
+        97206.69804650001,
+        98688.9884395
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 15.109974860147595,
+      "median_reduction_ci95_pct": [
+        14.174572744750762,
+        16.24613249008442
+      ],
+      "median_difference_ms": 212.5624095,
+      "median_difference_ci95_ms": [
+        193.865248,
+        224.4782905
+      ],
+      "wilcoxon_signed_rank_p": 1.33514404296875e-05,
+      "rank_biserial_effect": 0.9619047619047619,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 6.67572021484375e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 7.871555686057105,
+      "median_reduction_ci95_pct": [
+        7.673575421853348,
+        9.18800738448073
+      ],
+      "median_difference_ms": 91.37187800000001,
+      "median_difference_ci95_ms": [
+        88.9846435,
+        108.20846
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 19.42493751754298,
+      "median_reduction_ci95_pct": [
+        18.139772953953937,
+        20.288652903197885
+      ],
+      "median_difference_ms": 2883.7282375,
+      "median_difference_ci95_ms": [
+        2724.5798050000003,
+        3057.2598575
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 57.01542011787768,
+      "median_reduction_ci95_pct": [
+        56.38963314403365,
+        57.99043943245041
+      ],
+      "median_difference_ms": 6955.4111004999995,
+      "median_difference_ci95_ms": [
+        6746.4105930000005,
+        7210.1502414999995
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 18.358151530313314,
+      "median_reduction_ci95_pct": [
+        17.75333482693848,
+        18.941171648109695
+      ],
+      "median_difference_ms": 5405.424532499999,
+      "median_difference_ci95_ms": [
+        5260.2512485,
+        5648.4295999999995
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 58.84148800120175,
+      "median_reduction_ci95_pct": [
+        58.43083555017648,
+        59.14797903211788
+      ],
+      "median_difference_ms": 14238.748620499999,
+      "median_difference_ci95_ms": [
+        14157.485929499999,
+        14278.377176
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 14.749454831213836,
+      "median_reduction_ci95_pct": [
+        13.094526569838447,
+        16.485745709481144
+      ],
+      "median_difference_ms": 34081.413046,
+      "median_difference_ci95_ms": [
+        30637.0480385,
+        38582.7597295
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 61.2601150306798,
+      "median_reduction_ci95_pct": [
+        60.527404746798496,
+        62.06658343125041
+      ],
+      "median_difference_ms": 121023.2880695,
+      "median_difference_ci95_ms": [
+        118445.6048165,
+        126996.5793055
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 14.0696831802183,
+      "median_reduction_ci95_pct": [
+        12.270812685261454,
+        18.343072423682546
+      ],
+      "median_difference_ms": 272.3482105,
+      "median_difference_ci95_ms": [
+        238.73567500000001,
+        346.946376
+      ],
+      "wilcoxon_signed_rank_p": 6.29425048828125e-05,
+      "rank_biserial_effect": 0.9142857142857143,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 0.00025177001953125,
+      "holm_family_size": 20
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 15.38118717571486,
+      "median_reduction_ci95_pct": [
+        14.190194687067878,
+        20.912839379451356
+      ],
+      "median_difference_ms": 238.583102,
+      "median_difference_ci95_ms": [
+        217.495813,
+        350.25994549999996
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 9.843426406496725,
+      "median_reduction_ci95_pct": [
+        8.872779330571642,
+        11.123180464016936
+      ],
+      "median_difference_ms": 2686.962031,
+      "median_difference_ci95_ms": [
+        2430.3046864999997,
+        3087.4233910000003
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 74.84556432679767,
+      "median_reduction_ci95_pct": [
+        74.6196815655818,
+        75.80305455323185
+      ],
+      "median_difference_ms": 18662.383737,
+      "median_difference_ci95_ms": [
+        18464.541171999997,
+        18893.3543545
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 9.416408546531734,
+      "median_reduction_ci95_pct": [
+        8.954027366250834,
+        9.944683750546858
+      ],
+      "median_difference_ms": 5091.56208,
+      "median_difference_ci95_ms": [
+        4824.199828,
+        5367.583277
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 76.42039224536609,
+      "median_reduction_ci95_pct": [
+        76.0819488404945,
+        76.82056859560933
+      ],
+      "median_difference_ms": 37284.600856000005,
+      "median_difference_ci95_ms": [
+        36910.195793000006,
+        37475.087069
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 12.159219291990755,
+      "median_reduction_ci95_pct": [
+        11.393063841989257,
+        16.348430642862688
+      ],
+      "median_difference_ms": 58394.6138125,
+      "median_difference_ci95_ms": [
+        55191.2641785,
+        79672.319722
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "eu_to_us",
+      "campaign_id": "review-20261215-eu_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 79.55933224325608,
+      "median_reduction_ci95_pct": [
+        78.36420267694396,
+        80.06168134199723
+      ],
+      "median_difference_ms": 334054.8821545,
+      "median_difference_ci95_ms": [
+        314588.7142835,
+        345209.288243
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 5.830159157858981,
+      "median_reduction_ci95_pct": [
+        5.112917108447444,
+        7.885958800893355
+      ],
+      "median_difference_ms": 121.227149,
+      "median_difference_ci95_ms": [
+        102.1896495,
+        162.90464350000002
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 5.056081968535352,
+      "median_reduction_ci95_pct": [
+        3.127838485936885,
+        6.269375967061263
+      ],
+      "median_difference_ms": 96.11765600000001,
+      "median_difference_ci95_ms": [
+        59.723867,
+        122.0968955
+      ],
+      "wilcoxon_signed_rank_p": 8.20159912109375e-05,
+      "rank_biserial_effect": 0.9047619047619048,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 0.00025177001953125,
+      "holm_family_size": 20
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 20.361541955376612,
+      "median_reduction_ci95_pct": [
+        19.46084444023954,
+        21.180599736600605
+      ],
+      "median_difference_ms": 3091.038877,
+      "median_difference_ci95_ms": [
+        2902.3318225,
+        3241.609276
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 17.459931886488775,
+      "median_reduction_ci95_pct": [
+        17.12885486736307,
+        17.891943813306355
+      ],
+      "median_difference_ms": 2098.8846949999997,
+      "median_difference_ci95_ms": [
+        2053.851988,
+        2159.0904535
+      ],
+      "wilcoxon_signed_rank_p": 2.6702880859375e-05,
+      "rank_biserial_effect": 0.9428571428571428,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 20.536362432927547,
+      "median_reduction_ci95_pct": [
+        19.820861127082175,
+        21.243484376698227
+      ],
+      "median_difference_ms": 5831.3669725,
+      "median_difference_ci95_ms": [
+        5541.988391000001,
+        6074.037931999999
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 18.810702417427187,
+      "median_reduction_ci95_pct": [
+        18.495215628080082,
+        19.18005158909512
+      ],
+      "median_difference_ms": 4212.388465,
+      "median_difference_ci95_ms": [
+        4162.670488,
+        4322.651105
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 21.929625615098107,
+      "median_reduction_ci95_pct": [
+        21.66913250485392,
+        22.30918439163934
+      ],
+      "median_difference_ms": 47904.971472000005,
+      "median_difference_ci95_ms": [
+        47330.784543,
+        48966.6193125
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 5,
+      "items_per_arc": 9,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 19.88766126398741,
+      "median_reduction_ci95_pct": [
+        19.778061540693585,
+        20.281716814230833
+      ],
+      "median_difference_ms": 33950.142221999995,
+      "median_difference_ci95_ms": [
+        33711.448189999996,
+        34723.1549465
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 10.307015511371466,
+      "median_reduction_ci95_pct": [
+        4.7136227865206335,
+        13.51321416423058
+      ],
+      "median_difference_ms": 232.4881935,
+      "median_difference_ci95_ms": [
+        100.4358965,
+        313.1554275
+      ],
+      "wilcoxon_signed_rank_p": 3.814697265625e-06,
+      "rank_biserial_effect": 0.9904761904761905,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 11.522071333767235,
+      "median_reduction_ci95_pct": [
+        9.090105016627295,
+        13.079995180524175
+      ],
+      "median_difference_ms": 237.79151050000002,
+      "median_difference_ci95_ms": [
+        182.1551405,
+        266.72231
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 30.807182785802986,
+      "median_reduction_ci95_pct": [
+        30.1843801242952,
+        31.34970504063662
+      ],
+      "median_difference_ms": 5855.316301,
+      "median_difference_ci95_ms": [
+        5687.497079500001,
+        5992.274433500001
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 25.687605377414613,
+      "median_reduction_ci95_pct": [
+        24.400674176739397,
+        26.824361299769322
+      ],
+      "median_difference_ms": 3373.2862505000003,
+      "median_difference_ci95_ms": [
+        3198.558065,
+        3521.568585
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 32.03513849721343,
+      "median_reduction_ci95_pct": [
+        31.59999455584567,
+        32.26446011957453
+      ],
+      "median_difference_ms": 11764.922838,
+      "median_difference_ci95_ms": [
+        11538.167192500001,
+        11861.176575
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 26.958083637862302,
+      "median_reduction_ci95_pct": [
+        26.387930303763962,
+        27.253490870549996
+      ],
+      "median_difference_ms": 6709.7599565,
+      "median_difference_ci95_ms": [
+        6572.0942135000005,
+        6802.719891999999
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 35.06297432983172,
+      "median_reduction_ci95_pct": [
+        34.880819802214184,
+        35.31251964457289
+      ],
+      "median_difference_ms": 102602.434257,
+      "median_difference_ci95_ms": [
+        101711.55275599999,
+        103589.22828350001
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 6,
+      "items_per_arc": 11,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 27.237916198103648,
+      "median_reduction_ci95_pct": [
+        27.04939976856641,
+        27.6136358194748
+      ],
+      "median_difference_ms": 51638.3282375,
+      "median_difference_ci95_ms": [
+        51370.4984905,
+        52424.051655
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 12.936361701740593,
+      "median_reduction_ci95_pct": [
+        6.113155099167428,
+        17.98179895951121
+      ],
+      "median_difference_ms": 302.1092875,
+      "median_difference_ci95_ms": [
+        130.758318,
+        431.0192365
+      ],
+      "wilcoxon_signed_rank_p": 0.005580902099609375,
+      "rank_biserial_effect": 0.6857142857142857,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 0.005580902099609375,
+      "holm_family_size": 20
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 9.087691810691407,
+      "median_reduction_ci95_pct": [
+        7.774577762018206,
+        13.3750320148993
+      ],
+      "median_difference_ms": 182.770659,
+      "median_difference_ci95_ms": [
+        153.0464345,
+        274.4298755
+      ],
+      "wilcoxon_signed_rank_p": 0.0005855560302734375,
+      "rank_biserial_effect": 0.819047619047619,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 0.001171112060546875,
+      "holm_family_size": 20
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 33.18040838166789,
+      "median_reduction_ci95_pct": [
+        32.57966180223307,
+        33.88569524935275
+      ],
+      "median_difference_ms": 6812.647761,
+      "median_difference_ci95_ms": [
+        6658.2553525,
+        7013.418477
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 29.261823519374914,
+      "median_reduction_ci95_pct": [
+        28.754452859891465,
+        29.951052039948593
+      ],
+      "median_difference_ms": 3998.066053,
+      "median_difference_ci95_ms": [
+        3927.5391125,
+        4104.5752265
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 34.53111584837082,
+      "median_reduction_ci95_pct": [
+        33.94385945329856,
+        34.83731434744301
+      ],
+      "median_difference_ms": 13642.7460625,
+      "median_difference_ci95_ms": [
+        13397.212309999999,
+        13887.325331
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 29.725346113126818,
+      "median_reduction_ci95_pct": [
+        29.280693912537703,
+        30.227935298599284
+      ],
+      "median_difference_ms": 7705.21169,
+      "median_difference_ci95_ms": [
+        7647.9105875000005,
+        7912.626735
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 36.64928999666381,
+      "median_reduction_ci95_pct": [
+        36.44614726068497,
+        36.724312654811996
+      ],
+      "median_difference_ms": 115439.0359695,
+      "median_difference_ci95_ms": [
+        114311.4606215,
+        116005.008242
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 7,
+      "items_per_arc": 13,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 30.557832298514686,
+      "median_reduction_ci95_pct": [
+        30.45119692573995,
+        30.914789030969985
+      ],
+      "median_difference_ms": 61011.96401900001,
+      "median_difference_ci95_ms": [
+        60799.357569,
+        61750.292827
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 15.011753535908223,
+      "median_reduction_ci95_pct": [
+        11.457152051569146,
+        17.902896658176253
+      ],
+      "median_difference_ms": 374.691487,
+      "median_difference_ci95_ms": [
+        284.356813,
+        452.731261
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 12.530013290290007,
+      "median_reduction_ci95_pct": [
+        10.915831393079944,
+        13.614260978034684
+      ],
+      "median_difference_ms": 258.01712,
+      "median_difference_ci95_ms": [
+        222.472732,
+        283.204356
+      ],
+      "wilcoxon_signed_rank_p": 9.5367431640625e-06,
+      "rank_biserial_effect": 0.9714285714285714,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 5.7220458984375e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 35.49812752394853,
+      "median_reduction_ci95_pct": [
+        34.80672722531624,
+        36.099037183377774
+      ],
+      "median_difference_ms": 7975.110052,
+      "median_difference_ci95_ms": [
+        7785.409905,
+        8127.878674
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 31.195743732993378,
+      "median_reduction_ci95_pct": [
+        30.686999820015146,
+        31.704248719872595
+      ],
+      "median_difference_ms": 4505.991566,
+      "median_difference_ci95_ms": [
+        4445.629697,
+        4595.3214785
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 36.40448851962731,
+      "median_reduction_ci95_pct": [
+        36.008736329463986,
+        36.61773919644358
+      ],
+      "median_difference_ms": 15875.306213,
+      "median_difference_ci95_ms": [
+        15683.8429075,
+        15931.094358499999
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 33.17124229251287,
+      "median_reduction_ci95_pct": [
+        32.81186406360011,
+        33.78013647680582
+      ],
+      "median_difference_ms": 9127.252462,
+      "median_difference_ci95_ms": [
+        9071.360701000001,
+        9373.0271375
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 38.76945649624369,
+      "median_reduction_ci95_pct": [
+        38.24137009435225,
+        39.08744654987148
+      ],
+      "median_difference_ms": 135455.2658475,
+      "median_difference_ci95_ms": [
+        132635.47584149998,
+        137120.490099
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 8,
+      "items_per_arc": 15,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 34.58998522795237,
+      "median_reduction_ci95_pct": [
+        34.2035447334398,
+        35.02465619096651
+      ],
+      "median_difference_ms": 74091.866823,
+      "median_difference_ci95_ms": [
+        73098.481637,
+        74738.332892
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 19.43982618284961,
+      "median_reduction_ci95_pct": [
+        18.183660598908123,
+        21.54563939485389
+      ],
+      "median_difference_ms": 659.0529425,
+      "median_difference_ci95_ms": [
+        597.0080975,
+        731.9935499999999
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1,
+      "timing_field": "critical_arc_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 16.162293136298338,
+      "median_reduction_ci95_pct": [
+        14.628411359492187,
+        17.24650425226986
+      ],
+      "median_difference_ms": 429.3819855,
+      "median_difference_ci95_ms": [
+        390.77580550000005,
+        464.1275055
+      ],
+      "wilcoxon_signed_rank_p": 3.814697265625e-06,
+      "rank_biserial_effect": 0.9904761904761905,
+      "holm_family": "comparator-one-pair",
+      "holm_adjusted_p": 3.814697265625e-05,
+      "holm_family_size": 20
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 23.01667911888032,
+      "median_reduction_ci95_pct": [
+        22.231758611671395,
+        23.755231763880282
+      ],
+      "median_difference_ms": 7670.367480999999,
+      "median_difference_ci95_ms": [
+        7380.6840655,
+        8007.554018
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 64,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 58.052896254606594,
+      "median_reduction_ci95_pct": [
+        57.430760019785055,
+        58.64143389676765
+      ],
+      "median_difference_ms": 14955.0474005,
+      "median_difference_ci95_ms": [
+        14705.066058,
+        15227.156234
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 24.20544009577732,
+      "median_reduction_ci95_pct": [
+        24.014142232533892,
+        24.3290384770968
+      ],
+      "median_difference_ms": 15604.5166115,
+      "median_difference_ci95_ms": [
+        15388.886771500001,
+        15706.677445500001
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 128,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 60.08070294071653,
+      "median_reduction_ci95_pct": [
+        59.746924352737864,
+        60.24928636826755
+      ],
+      "median_difference_ms": 29347.9421495,
+      "median_difference_ci95_ms": [
+        29173.821405000002,
+        29570.5849385
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "overlapped_independent_vs_reference",
+      "baseline": "reference-itemwise",
+      "candidate": "overlapped-independent-itemwise",
+      "median_reduction_pct": 24.480424394139114,
+      "median_reduction_ci95_pct": [
+        22.912561620356666,
+        27.56336405031659
+      ],
+      "median_difference_ms": 134829.08483349998,
+      "median_difference_ci95_ms": [
+        125613.514954,
+        157748.358231
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    },
+    {
+      "route": "sg_to_us",
+      "campaign_id": "review-20261215-sg_to_us-comparator-recovery-20261219",
+      "participants": 16,
+      "items_per_arc": 31,
+      "concurrent_pairs": 1024,
+      "timing_field": "stage_wall_ns",
+      "paired_trials": 20,
+      "comparison": "complete_method_vs_overlapped_independent",
+      "baseline": "overlapped-independent-itemwise",
+      "candidate": "batch-joint-presigning-batch-verification",
+      "median_reduction_pct": 64.30587640219349,
+      "median_reduction_ci95_pct": [
+        63.12649265136673,
+        64.88662178610282
+      ],
+      "median_difference_ms": 269208.10901250003,
+      "median_difference_ci95_ms": [
+        257886.0018645,
+        275178.1884755
+      ],
+      "wilcoxon_signed_rank_p": 1.9073486328125e-06,
+      "rank_biserial_effect": 1.0,
+      "holm_family": "comparator-load",
+      "holm_adjusted_p": 0.00011444091796875,
+      "holm_family_size": 60
+    }
+  ]
+}

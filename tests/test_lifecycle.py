@@ -24,6 +24,12 @@ class SlowDeterministicBackend(DeterministicBackend):
         return super().execute_arc(arc_index, config)
 
 
+class ReverseCompletionBackend(DeterministicBackend):
+    def execute_arc(self, arc_index, config):
+        time.sleep((config.participants - arc_index) * 0.002)
+        return super().execute_arc(arc_index, config)
+
+
 class MisreportingBackend(DeterministicBackend):
     def execute_arc(self, arc_index, config):
         result = super().execute_arc(arc_index, config)
@@ -56,6 +62,28 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(result["item_count"], 9)
             self.assertEqual(result["withdraw_items"], 5)
             self.assertEqual(result["relock_items"], 4)
+
+    def test_out_of_order_arc_completion_is_sorted_before_export(self):
+        report = Lifecycle(
+            Config(participants=5, mode="batch-joint-presigning-itemwise"),
+            ReverseCompletionBackend(),
+        ).run()
+        self.assertTrue(report["outputs_exported"])
+        self.assertEqual(
+            [result["arc_index"] for result in report["pre_swap"]],
+            [0, 1, 2, 3, 4],
+        )
+
+    def test_missing_arc_result_blocks_complete_vector_export(self):
+        report = Lifecycle(
+            Config(participants=3, mode="batch-joint-presigning-itemwise"),
+            RaisingBackend(),
+        ).run()
+        self.assertFalse(report["outputs_exported"])
+        self.assertEqual(
+            {arc["asset_state"] for arc in report["arcs"]},
+            {AssetState.REFUNDED.value},
+        )
 
     def test_happy_path_is_atomic(self):
         report = self.run_case()
@@ -102,10 +130,12 @@ class LifecycleTests(unittest.TestCase):
             participants=8,
             mode="batch-joint-presigning-itemwise",
         )
-        itemwise = self.run_case(participants=8, mode="reference-itemwise")
         self.assertEqual(batch["pre_swap"][0]["sent_frames"], 3)
-        self.assertEqual(itemwise["pre_swap"][0]["sent_frames"], 45)
-        self.assertEqual(itemwise["pre_swap"][0]["received_frames"], 31)
+        for mode in ("reference-itemwise", "overlapped-independent-itemwise"):
+            with self.subTest(mode=mode):
+                itemwise = self.run_case(participants=8, mode=mode)
+                self.assertEqual(itemwise["pre_swap"][0]["sent_frames"], 45)
+                self.assertEqual(itemwise["pre_swap"][0]["received_frames"], 31)
 
     def test_execution_context_changes_with_seed(self):
         first = self.run_case(seed="swap-a")

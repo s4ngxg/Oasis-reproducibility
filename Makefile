@@ -1,4 +1,4 @@
-.PHONY: bootstrap build native-build conformance-build auth-keys verify unit smoke reproduce-smoke test native-exhaustive native-fault native-loss-smoke native-handoff full-cycle-smoke full-cycle-smoke-quick full-cycle-compare exhaustive sanitize demo benchmark ablation conformance-ablation package package-evidence package-complete clean
+.PHONY: bootstrap build native-build conformance-build auth-keys verify unit smoke reproduce-smoke test native-exhaustive native-fault native-loss-smoke native-handoff full-cycle-smoke full-cycle-smoke-quick full-cycle-compare local-preswap-study property-gate anvil-e2e anvil-study exhaustive sanitize demo benchmark ablation conformance-ablation source-manifest package package-evidence package-complete clean
 
 TPC := vendor/paraswap/two-party computation
 BUILD := $(TPC)/build-full
@@ -22,11 +22,54 @@ verify:
 	python3 scripts/verify_upstream.py
 	python3 scripts/verify_oasis_core.py
 
-unit:
+unit: native-build
 	python3 -m unittest discover -s tests -v
 
 smoke: native-build
 	bash scripts/run_local_smoke.sh
+
+# Local Ethereum integration gate; this never contacts a public chain.
+anvil-e2e: native-build
+	PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_anvil_e2e.py \
+		--output results/anvil-e2e.json
+
+.PHONY: anvil-oasis-escrow
+anvil-oasis-escrow: native-build
+	PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_anvil_oasis_escrow.py \
+		--solc "$${SOLC:-solc}" --output "$${ESCROW_OUT:-results/anvil-native-escrow.json}"
+
+.PHONY: local-two-ledger
+local-two-ledger: native-build
+	PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_anvil_oasis_escrow.py \
+		--solc "$${SOLC:-solc}" --bitcoind "$${BITCOIND:-bitcoind}" \
+		--output "$${ESCROW_OUT:-results/local-two-ledger.json}"
+
+.PHONY: staged-two-ledger-test
+staged-two-ledger-test: native-build
+	@command -v anvil >/dev/null && command -v "$${BITCOIND:-bitcoind}" >/dev/null && \
+		command -v "$${SOLC:-solc}" >/dev/null || { echo "Required: anvil, BITCOIND and SOLC" >&2; exit 1; }
+	python3 -c 'import coincurve, eth_abi, eth_account, Crypto'
+	python3 -m unittest discover -s tests -p test_signet_swap_intents.py -v
+	python3 -m unittest discover -s tests -p test_prepare_two_ledger_swap.py -v
+
+# Paired local Anvil study; each run owns a fresh timestamped evidence folder.
+# This never contacts a public chain and does not replace WAN evidence.
+anvil-study: native-build
+	PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_anvil_study.py \
+		--participants $${PARTICIPANTS:-3} --trials $${TRIALS:-20} \
+		--output-dir "$${ANVIL_STUDY_DIR:-results/anvil-study-$$(date -u +%Y%m%dT%H%M%SZ)}"
+
+# Machine-readable complete-vector and fault property matrix for all native modes.
+property-gate: native-build
+	PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_oasis_properties.py \
+		--output results/local-property-report.json
+
+# Local end-to-end Pre-swap diagnostic with a nontrivial paired sample.
+local-preswap-study: native-build
+	PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_local_preswap_study.py \
+		--participants 3 --trials $${TRIALS:-20} --warmup $${WARMUP:-2} \
+		--trace-input config/local_preswap_trace.json \
+		--output results/local-preswap-study.json
 
 # Fresh Ubuntu entry point: install pinned dependencies, then run the complete
 # local correctness and two-role runner gate.
@@ -101,13 +144,16 @@ native-vtd-setup-test: native-build
 native-vtd-integration-test: native-build
 	"$(TPC)/bin/vtd_integration_test"
 
-package:
+source-manifest:
+	bash scripts/update_source_manifest.sh
+
+package: source-manifest
 	bash scripts/package_source_release.sh
 
 package-evidence:
 	bash scripts/package_cloud_evidence.sh
 
-package-complete:
+package-complete: source-manifest
 	bash scripts/package_complete_artifact.sh
 
 clean:

@@ -28,6 +28,7 @@ common=(
   --campaign-id "native-v4-loopback-regression-$RUN_ID"
   --participants 3
   --concurrent-pairs 4
+  --modes reference-itemwise,phase-coalesced-itemwise,batch-joint-presigning-itemwise,phase-coalesced-batch-verification,batch-joint-presigning-batch-verification,overlapped-independent-itemwise
   --trials 1
   --warmup 0
   --base-port "$PORT"
@@ -38,6 +39,8 @@ common=(
   --profile-sample-interval-ms 2
   --worker-count 2
   --network-interface lo
+  --record-outcomes
+  --record-pedersen-generator
   --auth-dir "$TMP/auth"
   --skip-build
 )
@@ -58,6 +61,7 @@ python3 "$ROOT/scripts/analyze_cloud_results.py" \
 
 python3 - "$TMP/client.json" "$TMP/server.json" "$TMP/summary.json" <<'PY'
 import json
+import csv
 import sys
 from pathlib import Path
 
@@ -66,8 +70,26 @@ server = json.loads(Path(sys.argv[2]).read_text())
 summary = json.loads(Path(sys.argv[3]).read_text())
 assert client["schema"] == server["schema"] == "oasis-preswap-cloud-v8"
 assert summary["schema"] == "oasis-preswap-cloud-analysis-v5"
-assert len(client["samples"]) == len(server["samples"]) == 5
-assert len(summary["summary"]) == 5
+assert len(client["samples"]) == len(server["samples"]) == 6
+assert len(summary["summary"]) == 6
+for role, path, payload in (("client", sys.argv[1], client), ("server", sys.argv[2], server)):
+    env = payload["environment"]
+    probe = env["pedersen_generator_probe"]
+    assert probe["binary_sha256"] == env["binary_sha256"]
+    assert len(bytes.fromhex(probe["sec1_uncompressed_hex"])) == 65
+    outcomes = json.loads(Path(path).with_suffix(".outcomes.json").read_text())
+    assert outcomes["schema"] == "oasis-stage-outcomes-v2"
+    assert outcomes["role"] == role
+    assert outcomes["schedule_sha256"] == payload["experiment_identity"]["schedule_sha256"]
+    assert len(outcomes["stages"]) == outcomes["planned_stages"] == 6
+    for stage, sample in zip(outcomes["stages"], payload["samples"]):
+        assert stage["status"] == "completed"
+        assert stage["attempted_pairs"] == stage["completed_pairs"] == 4
+        assert stage["failed_pairs"] == stage["unconfirmed_pairs"] == 0
+        if role == "client":
+            assert stage["completed_pair_latencies"] == [
+                {key: item[key] for key in ("pair_id", "wall_ns")} for item in sample["arcs"]
+            ]
 assert summary["analysis_plan"]["bootstrap_rounds"] == 10000
 assert summary["analysis_plan"]["bootstrap_seed_domain"] == (
     "OASIS-STATISTICS-v1"
@@ -77,7 +99,16 @@ assert summary["randomization"] == client["randomization"]
 assert summary["transport_security"] == client["transport_security"]
 comparisons = {row["comparison"] for row in summary["paired_effects"]}
 assert "session_verification_interaction" in comparisons
-assert len(summary["paired_effects"]) == 8
+assert {"overlapped_independent_vs_reference",
+        "complete_method_vs_overlapped_independent"} <= comparisons
+assert len(summary["paired_effects"]) == 10
+by_mode = {row["mode"]: row for row in client["samples"]}
+for key, expected in (("application_frames", 104), ("sent_frames", 60),
+                      ("received_frames", 44), ("verifier_equations", 20)):
+    assert by_mode["overlapped-independent-itemwise"][key] == expected
+for key in ("sent_bytes", "received_bytes"):
+    assert (by_mode["overlapped-independent-itemwise"][key] ==
+            by_mode["reference-itemwise"][key])
 for row in summary["paired_effects"]:
     assert row["paired_trials"] == 1
     assert len(row["trial_ids"]) == 1
@@ -129,6 +160,16 @@ assert all(row["host_profile"]["cgroup_cpu_nr_throttled"] >= 0
            for row in client["samples"] + server["samples"])
 assert all(row["items_per_second"] > 0 for row in client["samples"])
 assert all(row["application_goodput_mbps"] > 0 for row in client["samples"])
+for row in client["samples"] + server["samples"]:
+    assert row["rss_measurement"] == "sequential-per-process-read"
+    assert row["synchronized_peak_aggregate_rss_kb"] is None
+    assert row["sum_process_peak_rss_kb"] > 0
+    assert row["process_profile"]["rss_max_read_span_ns"] >= 0
+for row in server["samples"]:
+    cleanup = row["process_profile"]["phase_journal_cleanup"]
+    assert cleanup["prune_only_after_all_records_expire"] is True
+    assert all(report["status"] == "retained-unexpired"
+               for report in cleanup["worker_reports"])
 PY
 
 # A long-lived worker can emit more than a pipe buffer of per-session metrics.
@@ -242,6 +283,7 @@ fi
 python3 "$ROOT/scripts/build_final_experiment_report.py" \
   "${asset_args[@]}" --out-dir "$TMP/paper-assets" >/dev/null
 python3 - "$TMP/paper-assets/CLAIM_TO_EVIDENCE.json" <<'PY'
+import csv
 import json
 import sys
 from pathlib import Path
@@ -253,8 +295,18 @@ figures = Path(sys.argv[1]).parent / "figures"
 assert any((figures / name).is_file() for name in (
     "primary_wall_reduction.png", "load_wall_reduction.png"
 )), "missing timing plot"
-assert (Path(sys.argv[1]).parent / "figures" /
-        "systems_profile.png").is_file(), "missing systems profile plot"
+systems_plot = Path(sys.argv[1]).parent / "figures" / "systems_profile.png"
+with (Path(sys.argv[1]).parent / "timing_summary.csv").open(newline="") as stream:
+    timing_rows = list(csv.DictReader(stream))
+has_synchronized_rss = any(
+    row.get("median_client_synchronized_peak_aggregate_rss_kb", "")
+    and row.get("median_server_synchronized_peak_aggregate_rss_kb", "")
+    for row in timing_rows
+)
+# A systems plot is emitted only when an atomic/same-snapshot RSS source is
+# present. The loopback fixture intentionally has none, so it must not be
+# synthesized from sequential peak sums.
+assert systems_plot.exists() == has_synchronized_rss
 latex = Path(sys.argv[1]).parent / "paper_results.tex"
 assert latex.is_file()
 assert "Do not edit numeric cells manually" in latex.read_text()

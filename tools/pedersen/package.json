@@ -1,0 +1,7 @@
+{
+  "name": "oasis-pedersen-vectors",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node derive.mjs" },
+  "dependencies": { "@noble/curves": "1.9.7" }
+}

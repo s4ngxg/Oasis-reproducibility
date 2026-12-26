@@ -7,6 +7,8 @@
 #include <pthread.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/file.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -109,6 +111,7 @@ struct Config {
     int pair_thread_stack_kb = 128;
     int session_cache_capacity = 65536;
     int replay_retention_capacity = 262144;
+    std::uint64_t replay_retention_seconds = 3600;
     int threads =
         std::max(2u, std::thread::hardware_concurrency());
     std::uint64_t vectors = 100000;
@@ -126,6 +129,8 @@ struct Config {
     bool reconnect_probe = false;
     bool eviction_replay_probe = false;
     std::string durable_replay_probe;
+    int durable_replay_phase = 0;
+    bool allow_phase_close = false;
 };
 
 std::vector<std::string> split(const std::string& value, char delimiter) {
@@ -224,6 +229,10 @@ Config parse_args(int argc, char** argv) {
             config.eviction_replay_probe = true;
         } else if (argument == "--durable-replay-probe") {
             config.durable_replay_probe = value();
+        } else if (argument == "--durable-replay-phase") {
+            config.durable_replay_phase = std::stoi(value());
+        } else if (argument == "--allow-phase-close") {
+            config.allow_phase_close = true;
         } else if (argument == "--cert") {
             config.tls_cert = value();
         } else if (argument == "--key") {
@@ -264,6 +273,8 @@ Config parse_args(int argc, char** argv) {
             config.session_cache_capacity = std::stoi(value());
         } else if (argument == "--replay-retention-capacity") {
             config.replay_retention_capacity = std::stoi(value());
+        } else if (argument == "--replay-retention-seconds") {
+            config.replay_retention_seconds = std::stoull(value());
         } else if (argument == "--threads") {
             config.threads = std::stoi(value());
         } else if (argument == "--vectors") {
@@ -316,8 +327,13 @@ Config parse_args(int argc, char** argv) {
                 config.session_cache_capacity > 0 &&
                 config.session_cache_capacity <= 1000000 &&
                 config.replay_retention_capacity > 0 &&
-                config.replay_retention_capacity <= 1000000,
+                config.replay_retention_capacity <= 1000000 &&
+                config.replay_retention_seconds > 0 &&
+                config.replay_retention_seconds <= 31536000,
             "invalid positive integer option");
+    require(config.durable_replay_phase >= 0 &&
+                config.durable_replay_phase <= 3,
+            "durable replay phase must be 0, 1, 2, or 3");
     require(!config.n_values.empty() && !config.variants.empty(),
             "n-values and variants must not be empty");
     require(!config.mutual_tls || config.tls,
@@ -370,6 +386,7 @@ void print_help() {
         << "  --pair-thread-stack-kb N\n"
         << "  --session-cache-capacity N\n"
         << "  --replay-retention-capacity N\n"
+        << "  --replay-retention-seconds N  Replay-validity window\n"
         << "  --server-metrics PATH\n"
         << "  --replay-journal PATH  Durable phase replay records\n"
         << "  --inject-bad-partials N  Batch-verification fault injection\n"
@@ -386,6 +403,8 @@ void print_help() {
         << "  --reconnect-probe  Verify replay after a lost DONE receipt\n"
         << "  --eviction-replay-probe  Verify replay after hot-cache eviction\n"
         << "  --durable-replay-probe PATH  Replay an exact transcript from disk\n"
+        << "  --durable-replay-phase N  Stop after phase N when recording\n"
+        << "  --allow-phase-close  Test-only clean close after a checkpoint\n"
         << "Test option:\n"
         << "  --vectors N --vector-offset N\n";
 }
@@ -1629,13 +1648,80 @@ VerifierAuditRecord make_verifier_audit_record(
 
 using SessionKey = std::pair<Digest, std::uint32_t>;
 
+std::uint64_t replay_epoch_seconds() {
+    return static_cast<std::uint64_t>(std::chrono::duration_cast<
+        std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()
+    ).count());
+}
+
 class DurableReplayJournal {
 public:
-    explicit DurableReplayJournal(std::string directory)
-        : directory_(std::move(directory)) {
+    DurableReplayJournal(std::string directory,
+                         std::uint64_t retention_seconds)
+        : directory_(std::move(directory)),
+          retention_seconds_(retention_seconds) {
         if (!directory_.empty()) {
-            std::filesystem::create_directories(directory_);
+            const bool created = std::filesystem::create_directories(directory_);
+            if (created) {
+                require(::chmod(directory_.c_str(), 0700) == 0,
+                        "cannot protect replay journal directory");
+            }
+            struct stat status{};
+            require(::lstat(directory_.c_str(), &status) == 0 &&
+                        S_ISDIR(status.st_mode) && status.st_uid == ::geteuid() &&
+                        (status.st_mode & 0077) == 0,
+                    "replay journal directory must be owner-only and not a symlink");
+            directory_fd_ = ::open(directory_.c_str(),
+                O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            require(directory_fd_ >= 0, "cannot open replay journal directory");
+            if (::flock(directory_fd_, LOCK_EX | LOCK_NB) != 0) {
+                ::close(directory_fd_);
+                directory_fd_ = -1;
+                throw std::runtime_error("replay journal already in use");
+            }
         }
+    }
+
+    ~DurableReplayJournal() {
+        if (directory_fd_ >= 0) ::close(directory_fd_);
+    }
+
+    Scalar master_secret(const Crypto& crypto) const {
+        if (!enabled()) return crypto.random_scalar();
+        int fd = ::openat(directory_fd_, "server.secret",
+                          O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) {
+            require(errno == ENOENT, "cannot open replay journal secret");
+            for (const auto& entry : std::filesystem::directory_iterator(directory_)) {
+                require(entry.path().extension() != ".journal",
+                        "replay records exist without secret; refusing nonce-state migration");
+            }
+            const Scalar secret = crypto.random_scalar();
+            const std::string temporary = "server.secret.pending";
+            // Never replace a partially published secret automatically after a crash.
+            const int out = ::openat(directory_fd_, temporary.c_str(),
+                O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+            require(out >= 0, "cannot create replay secret; inspect pending recovery state");
+            const bool written = ::write(out, secret.data(), secret.size()) ==
+                static_cast<ssize_t>(secret.size()) && ::fsync(out) == 0;
+            ::close(out);
+            require(written, "cannot persist replay journal secret");
+            require(::renameat(directory_fd_, temporary.c_str(), directory_fd_,
+                               "server.secret") == 0 && ::fsync(directory_fd_) == 0,
+                    "cannot publish replay journal secret");
+            return secret;
+        }
+        struct stat status{};
+        const bool valid = ::fstat(fd, &status) == 0 && S_ISREG(status.st_mode) &&
+            status.st_uid == ::geteuid() && (status.st_mode & 0077) == 0 &&
+            status.st_nlink == 1 && status.st_size == 32;
+        Scalar secret{};
+        const auto count = valid ? ::read(fd, secret.data(), secret.size()) : -1;
+        ::close(fd);
+        require(valid && count == static_cast<ssize_t>(secret.size()) &&
+                    std::any_of(secret.begin(), secret.end(), [](auto b) { return b != 0; }),
+                "invalid or unprotected replay journal secret");
+        return secret;
     }
 
     bool enabled() const {
@@ -1654,12 +1740,14 @@ public:
         }
         char magic[8]{};
         input.read(magic, sizeof(magic));
-        require(std::memcmp(magic, "OASISRP1", sizeof(magic)) == 0,
+        require(std::memcmp(magic, "OASISRP2", sizeof(magic)) == 0,
                 "invalid replay journal magic");
         std::uint8_t type = 0;
+        std::uint64_t expires_at = 0;
         std::uint64_t request_size = 0;
         std::uint64_t response_size = 0;
         input.read(reinterpret_cast<char*>(&type), sizeof(type));
+        input.read(reinterpret_cast<char*>(&expires_at), sizeof(expires_at));
         input.read(reinterpret_cast<char*>(&request_size),
                    sizeof(request_size));
         input.read(reinterpret_cast<char*>(&response_size),
@@ -1667,6 +1755,8 @@ public:
         require(input.good() && type == static_cast<std::uint8_t>(
                     header.type),
                 "invalid replay journal header");
+        require(expires_at >= replay_epoch_seconds(),
+                "replay validity window expired");
         require(request_size <= 64 * 1024 * 1024 &&
                     response_size <= 64 * 1024 * 1024,
                 "replay journal record is too large");
@@ -1706,13 +1796,16 @@ public:
             std::ofstream output(temporary,
                                  std::ios::binary | std::ios::trunc);
             require(output.good(), "cannot create replay journal record");
-            output.write("OASISRP1", 8);
+            output.write("OASISRP2", 8);
             const auto type = static_cast<std::uint8_t>(header.type);
+            const auto expires_at = replay_epoch_seconds() + retention_seconds_;
             const auto request_size = static_cast<std::uint64_t>(
                 request.size());
             const auto response_size = static_cast<std::uint64_t>(
                 response.size());
             output.write(reinterpret_cast<const char*>(&type), sizeof(type));
+            output.write(reinterpret_cast<const char*>(&expires_at),
+                         sizeof(expires_at));
             output.write(reinterpret_cast<const char*>(&request_size),
                          sizeof(request_size));
             output.write(reinterpret_cast<const char*>(&response_size),
@@ -1759,17 +1852,21 @@ private:
         char magic[8]{};
         input.read(magic, sizeof(magic));
         std::uint8_t type = 0;
+        std::uint64_t expires_at = 0;
         std::uint64_t request_size = 0;
         std::uint64_t response_size = 0;
         input.read(reinterpret_cast<char*>(&type), sizeof(type));
+        input.read(reinterpret_cast<char*>(&expires_at), sizeof(expires_at));
         input.read(reinterpret_cast<char*>(&request_size),
                    sizeof(request_size));
         input.read(reinterpret_cast<char*>(&response_size),
                    sizeof(response_size));
-        require(std::memcmp(magic, "OASISRP1", sizeof(magic)) == 0 &&
+        require(std::memcmp(magic, "OASISRP2", sizeof(magic)) == 0 &&
                     input.good() && type == static_cast<std::uint8_t>(
                         header.type),
                 "invalid replay journal record");
+        require(expires_at >= replay_epoch_seconds(),
+                "replay validity window expired");
         require(request_size <= 64 * 1024 * 1024 &&
                     response_size <= 64 * 1024 * 1024,
                 "replay journal record is too large");
@@ -1790,15 +1887,21 @@ private:
     }
 
     std::string directory_;
+    int directory_fd_ = -1;
+    std::uint64_t retention_seconds_;
     mutable std::mutex mutex_;
 };
 
 struct StoredServerSession {
-    explicit StoredServerSession(ServerSession value)
-        : session(std::move(value)) {}
+    StoredServerSession(ServerSession value, std::uint64_t ttl_seconds)
+        : session(std::move(value)),
+          expires_at(std::chrono::steady_clock::now() +
+                     std::chrono::seconds(std::max<std::uint64_t>(
+                         1, ttl_seconds))) {}
 
     std::mutex mutex;
     ServerSession session;
+    std::chrono::steady_clock::time_point expires_at;
 };
 
 class ServerSessionStore {
@@ -1815,10 +1918,16 @@ public:
     template <typename Factory>
     std::shared_ptr<StoredServerSession> get_or_create(
         const SessionKey& key, const Bytes& init_payload,
-        Factory factory) {
+        std::uint64_t replay_ttl_seconds, Factory factory) {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto found = sessions_.find(key);
         if (found != sessions_.end()) {
+            if (found->second->expires_at <=
+                std::chrono::steady_clock::now()) {
+                sessions_.erase(found);
+                expired_replays_.insert(key);
+                require(false, "replay validity window expired");
+            }
             require(found->second->session.init_payload ==
                         init_payload,
                     "conflicting INIT replay");
@@ -1826,14 +1935,22 @@ public:
         }
         const auto retained = replay_retention_.find(key);
         if (retained != replay_retention_.end()) {
+            if (retained->second->expires_at <=
+                std::chrono::steady_clock::now()) {
+                replay_retention_.erase(retained);
+                expired_replays_.insert(key);
+                require(false, "replay validity window expired");
+            }
             require(retained->second->session.init_payload ==
                         init_payload,
                     "conflicting INIT replay");
             return retained->second;
         }
+        require(expired_replays_.count(key) == 0,
+                "replay validity window expired");
         evict_if_needed();
         auto stored = std::make_shared<StoredServerSession>(
-            factory());
+            factory(), replay_ttl_seconds);
         sessions_.emplace(key, stored);
         insertion_order_.push_back(key);
         return stored;
@@ -1850,6 +1967,12 @@ private:
                 continue;
             }
             if (found->second.use_count() == 1) {
+                if (found->second->expires_at <=
+                    std::chrono::steady_clock::now()) {
+                    expired_replays_.insert(key);
+                    sessions_.erase(found);
+                    continue;
+                }
                 require(replay_retention_.size() <
                             replay_retention_capacity_,
                         "replay retention capacity exhausted");
@@ -1873,6 +1996,7 @@ private:
              std::shared_ptr<StoredServerSession>> sessions_;
     std::map<SessionKey,
              std::shared_ptr<StoredServerSession>> replay_retention_;
+    std::set<SessionKey> expired_replays_;
     std::deque<SessionKey> insertion_order_;
 };
 
@@ -1925,6 +2049,36 @@ Bytes encode_client_nonces(ClientSession& session,
         append_array(
             output,
             session.transcripts[i].client_nonce_point);
+    }
+    return output;
+}
+
+void restore_durable_client_nonces(
+    ClientSession& session, const Crypto& crypto,
+    const Workload& workload, const Scalar& client_master_secret) {
+    session.nonces.resize(session.indices.size());
+    for (std::size_t i = 0; i < session.indices.size(); ++i) {
+        session.nonces[i].client_nonce = crypto.derive_scalar(
+            "OASIS-DURABLE-CLIENT-NONCE-v1",
+            {oasis::bytes(client_master_secret),
+             oasis::bytes(session.sid),
+             oasis::bytes(workload.items.at(session.indices[i]).digest)});
+    }
+}
+
+Bytes encode_durable_client_nonces(
+    ClientSession& session, const Crypto& crypto,
+    const Workload& workload, const Scalar& client_master_secret) {
+    restore_durable_client_nonces(
+        session, crypto, workload, client_master_secret);
+    Bytes output;
+    append_session_header(output, MessageType::ClientNonce,
+                          session.logical_id, session.sid,
+                          session.indices);
+    for (std::size_t i = 0; i < session.indices.size(); ++i) {
+        session.transcripts[i].client_nonce_point =
+            crypto.base_mul(session.nonces[i].client_nonce);
+        append_array(output, session.transcripts[i].client_nonce_point);
     }
     return output;
 }
@@ -2383,7 +2537,8 @@ ClientSession make_retry_client_session(
 
 ServerSession make_server_session(
     const Bytes& init_payload, const Crypto& crypto,
-    const Workload& workload, Variant variant) {
+    const Workload& workload, Variant variant,
+    const Scalar& stable_server_secret, bool durable_state) {
     Reader reader(init_payload);
     const auto header = read_session_header(reader);
     reader.finish();
@@ -2444,10 +2599,22 @@ ServerSession make_server_session(
         const auto& item =
             workload.items.at(header.indices[i]);
         transcript.sid = session.sid;
-        session.server_nonces[i] = crypto.random_scalar();
+        session.server_nonces[i] = durable_state
+            ? crypto.derive_scalar(
+                  "OASIS-DURABLE-SERVER-NONCE-v1",
+                  {oasis::bytes(stable_server_secret),
+                   oasis::bytes(session.sid),
+                   oasis::bytes(item.digest)})
+            : crypto.random_scalar();
         transcript.server_nonce_point =
             crypto.base_mul(session.server_nonces[i]);
-        transcript.commitment_blind = crypto.random_scalar();
+        transcript.commitment_blind = durable_state
+            ? crypto.derive_scalar(
+                  "OASIS-DURABLE-COMMITMENT-BLIND-v1",
+                  {oasis::bytes(stable_server_secret),
+                   oasis::bytes(session.sid),
+                   oasis::bytes(item.digest)})
+            : crypto.random_scalar();
         const Scalar message =
             oasis::derive_commitment_message(
                 crypto, session.sid, item,
@@ -2994,7 +3161,7 @@ void write_replay_transcript(const std::string& path,
         std::to_string(static_cast<long long>(::getpid()));
     std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
     require(output.good(), "cannot create replay transcript");
-    output.write("OASISTR1", 8);
+    output.write("OASISTR2", 8);
     const auto count = static_cast<std::uint32_t>(frames.size());
     output.write(reinterpret_cast<const char*>(&count), sizeof(count));
     for (const auto& frame : frames) {
@@ -3017,11 +3184,11 @@ std::vector<Bytes> read_replay_transcript(const std::string& path) {
     require(input.good(), "cannot open replay transcript");
     char magic[8]{};
     input.read(magic, sizeof(magic));
-    require(std::memcmp(magic, "OASISTR1", sizeof(magic)) == 0,
+    require(std::memcmp(magic, "OASISTR2", sizeof(magic)) == 0,
             "invalid replay transcript magic");
     std::uint32_t count = 0;
     input.read(reinterpret_cast<char*>(&count), sizeof(count));
-    require(input.good() && count == 5,
+    require(input.good() && count >= 2 && count <= 6,
             "invalid replay transcript frame count");
     std::vector<Bytes> frames;
     frames.reserve(count);
@@ -3079,33 +3246,72 @@ void run_durable_replay_probe(const Config& config,
                 "durable replay COMMIT changed after restart");
     }
     decode_commit(commit, session);
-    const Bytes nonce = replay
-        ? recorded[2] : encode_client_nonces(session, crypto);
-    if (replay) {
+    if (!replay && config.durable_replay_phase == 1) {
+        write_replay_transcript(config.durable_replay_probe,
+                                {init, commit});
+        (void)client_master_secret;
+        return;
+    }
+    Bytes nonce;
+    if (recorded.size() > 2) {
+        nonce = recorded[2];
         decode_client_nonce_points(nonce, session);
+        session.nonces.resize(session.indices.size());
+        const std::size_t scalar_frame =
+            recorded.size() == 5 || recorded.size() == 6 ? 4 : 0;
+        if (scalar_frame != 0) {
+            require(recorded[scalar_frame].size() == 32,
+                    "durable replay client nonce scalar size mismatch");
+            std::copy(recorded[scalar_frame].begin(),
+                      recorded[scalar_frame].end(),
+                      session.nonces.front().client_nonce.begin());
+        } else {
+            restore_durable_client_nonces(
+                session, crypto, workload, client_master_secret);
+        }
+    } else {
+        nonce = encode_durable_client_nonces(
+            session, crypto, workload, client_master_secret);
     }
     require(send_frame(channel, nonce, io),
             "durable replay CLIENT_NONCE send failed");
     Bytes open;
     require(receive_frame(channel, open, io),
             "durable replay SERVER_OPEN receive failed");
-    if (replay) {
+    if (recorded.size() > 3) {
         require(open == recorded[3],
                 "durable replay SERVER_OPEN changed after restart");
     }
     require(decode_server_open(open, session, crypto, workload).empty(),
             "durable replay opening verification failed");
-    const Bytes final_payload = replay
-        ? recorded[4] : encode_client_final(session, crypto, workload);
+    const Bytes client_nonce_scalar(
+        session.nonces.front().client_nonce.begin(),
+        session.nonces.front().client_nonce.end());
+    if (!replay && config.durable_replay_phase == 2) {
+        write_replay_transcript(config.durable_replay_probe,
+                                {init, commit, nonce, open,
+                                 client_nonce_scalar});
+        (void)client_master_secret;
+        return;
+    }
+    require(recorded.size() > 4 ||
+                session.nonces.size() == session.indices.size(),
+            "durable replay client nonce state missing: recorded=" +
+                std::to_string(recorded.size()) + " nonces=" +
+                std::to_string(session.nonces.size()) + " indices=" +
+                std::to_string(session.indices.size()));
+    const Bytes final_payload = recorded.size() == 6
+        ? recorded[5] : encode_client_final(session, crypto, workload);
     require(send_frame(channel, final_payload, io),
             "durable replay CLIENT_FINAL send failed");
     Bytes done;
     require(receive_frame(channel, done, io),
             "durable replay DONE receive failed");
     require_done(done);
-    if (!replay) {
+    if (!replay || recorded.size() < 6) {
         write_replay_transcript(config.durable_replay_probe,
-                                {init, commit, nonce, open, final_payload});
+                                {init, commit, nonce, open,
+                                 client_nonce_scalar, final_payload});
     }
     (void)client_master_secret;
 }
@@ -3729,6 +3935,8 @@ void handle_connection(int fd, SSL_CTX* tls_context,
                        const Scalar& server_master_secret,
                        std::uint32_t inject_bad_partials,
                        std::uint32_t inject_bad_openings,
+                       std::uint64_t replay_retention_seconds,
+                       bool allow_phase_close,
                        ServerSessionStore& session_store,
                        DurableReplayJournal& replay_journal,
                        MetricsWriter& metrics,
@@ -3785,7 +3993,8 @@ void handle_connection(int fd, SSL_CTX* tls_context,
                  i < hello.expected_sessions; ++i) {
                 ordered_sessions[i] = make_server_session(
                     init_payloads[i], crypto, workload,
-                    hello.variant);
+                    hello.variant, server_master_secret,
+                    replay_journal.enabled());
                 commit_payloads[i] =
                     encode_commit(ordered_sessions[i]);
             }
@@ -3882,8 +4091,11 @@ void handle_connection(int fd, SSL_CTX* tls_context,
         }
         while (finished < expected_sessions) {
             Bytes payload;
-            require(receive_frame(channel, payload, io),
-                    "server protocol receive failed");
+            if (!receive_frame(channel, payload, io)) {
+                require(allow_phase_close,
+                        "server protocol receive failed");
+                return;
+            }
             require(!payload.empty(), "empty protocol frame");
             const MessageType type =
                 static_cast<MessageType>(payload.front());
@@ -3913,11 +4125,12 @@ void handle_connection(int fd, SSL_CTX* tls_context,
                         "retry INIT was not authorized");
                 }
                 const auto stored = session_store.get_or_create(
-                    key, payload, [&] {
+                    key, payload, replay_retention_seconds, [&] {
                         ServerSession created =
                             make_server_session(
                                 payload, crypto, workload,
-                                hello.variant);
+                                hello.variant, server_master_secret,
+                                replay_journal.enabled());
                         created.commit_response =
                             encode_commit(created);
                         return created;
@@ -3951,6 +4164,11 @@ void handle_connection(int fd, SSL_CTX* tls_context,
                 auto& session = stored.session;
                 Bytes durable_open;
                 if (replay_journal.load(header, payload, durable_open)) {
+                    decode_client_nonces(payload, session);
+                    const Bytes reconstructed_open = encode_server_open(
+                        session, crypto, workload);
+                    require(reconstructed_open == durable_open,
+                            "durable SERVER_OPEN state mismatch");
                     session.nonce_payload = payload;
                     session.open_response = durable_open;
                     require(send_frame(channel, durable_open, io),
@@ -4181,15 +4399,11 @@ void run_server(const Config& config, const Crypto& crypto) {
     ServerSessionStore session_store(
         static_cast<std::size_t>(config.session_cache_capacity),
         static_cast<std::size_t>(config.replay_retention_capacity));
-    DurableReplayJournal replay_journal(config.replay_journal);
+    DurableReplayJournal replay_journal(
+        config.replay_journal, config.replay_retention_seconds);
     std::atomic<std::uint32_t> active{0};
     std::atomic<std::uint32_t> max_active{0};
-    const Scalar server_master_secret = config.replay_journal.empty()
-        ? crypto.random_scalar()
-        : crypto.derive_scalar(
-              "OASIS-DURABLE-JOURNAL-SERVER-KEY-v1",
-              {Bytes(config.replay_journal.begin(),
-                     config.replay_journal.end())});
+    const Scalar server_master_secret = replay_journal.master_secret(crypto);
     auto worker = [&](int client_fd) {
         handle_connection(client_fd, tls_context.get(), crypto,
                           server_master_secret,
@@ -4197,6 +4411,8 @@ void run_server(const Config& config, const Crypto& crypto) {
                               config.inject_bad_partials),
                           static_cast<std::uint32_t>(
                               config.inject_bad_openings),
+                          config.replay_retention_seconds,
+                          config.allow_phase_close,
                           session_store,
                           replay_journal,
                           metrics, active,

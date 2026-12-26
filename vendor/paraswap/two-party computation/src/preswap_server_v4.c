@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include "phase_journal.h"
 
 #include "zmq.h"
 #include "tumbler.h"
@@ -18,6 +20,15 @@
 #define FINAL_CORE_BYTES BENCH_SCALAR_BYTES
 #define STATUS_CORE_BYTES (2u * BENCH_SALT_BYTES + 4u)
 #define ASSIGNMENT_BYTES (BENCH_HEADER_SIZE + 64u)
+#define PHASE_REQUEST 0x10000u
+#define PHASE_RESPONSE 0x20000u
+#define PHASE_PARENT_DEADLINE 0x30000u
+#define PHASE_PARENT_ABORT 0x30001u
+
+static int phase_journal_fd = -1;
+static uint64_t journal_deadline = 0;
+static int journal_aborted = 0;
+static unsigned crash_after_phase = 0;
 
 typedef struct {
   long long verify_request_ns;
@@ -54,6 +65,8 @@ typedef struct {
   bn_t *server_partials;
   bn_t *client_partials;
   bn_t *full_scalars;
+  int resumed;
+  int terminal_replay;
 } server_session_t;
 
 #ifdef BENCH_ALLOCATION_PROFILE
@@ -74,14 +87,23 @@ static uint64_t read_u64_be(const uint8_t in[8]) {
 }
 
 static int receive_assignment(void *socket, bench_options_t *options,
+                              int has_previous_assignment,
                               int *shutdown) {
   uint8_t *frame = NULL;
   size_t length = 0;
   bench_header_t header;
   const uint8_t *cursor;
   *shutdown = 0;
-  if (bench_recv_frame(socket, &frame, &length) != RLC_OK ||
-      bench_read_header(frame, length, &header) != RLC_OK) {
+receive_control:
+  frame = NULL;
+  length = 0;
+  if (bench_recv_frame(socket, &frame, &length) != RLC_OK) {
+    fprintf(stderr, "worker control receive failed\n");
+    free(frame);
+    return RLC_ERR;
+  }
+  if (bench_read_header(frame, length, &header) != RLC_OK) {
+    fprintf(stderr, "worker control header rejected: bytes=%zu\n", length);
     free(frame);
     return RLC_ERR;
   }
@@ -90,9 +112,28 @@ static int receive_assignment(void *socket, bench_options_t *options,
     free(frame);
     return RLC_OK;
   }
+  /* A completion ACK can arrive after send_done returned when the gateway
+   * retries/persists the terminal receipt. It is control traffic, not a new
+   * assignment and must not enter the phase journal parser. */
+  if (header.type == BENCH_MSG_GATEWAY_COMPLETION_ACK) {
+    free(frame);
+    goto receive_control;
+  }
+  /* Pipelined client frames can already be queued when this worker aborts. */
+  if (has_previous_assignment && bench_is_client_phase(header.type) &&
+      header.pair_id == options->pair_id &&
+      header.execution_id == options->execution_id) {
+    free(frame);
+    goto receive_control;
+  }
   if (header.type != BENCH_MSG_GATEWAY_ASSIGN ||
       length != ASSIGNMENT_BYTES || header.count == 0 ||
       header.count > BENCH_MAX_ITEMS) {
+    fprintf(stderr,
+            "worker assignment rejected: bytes=%zu expected=%zu type=%u "
+            "count=%u pair=%u execution=%llu\n",
+            length, (size_t) ASSIGNMENT_BYTES, header.type, header.count,
+            header.pair_id, (unsigned long long) header.execution_id);
     free(frame);
     return RLC_ERR;
   }
@@ -101,9 +142,17 @@ static int receive_assignment(void *socket, bench_options_t *options,
    * unsigned 2*n-1 calculation so a wrapped value cannot match header.count. */
   uint32_t mode=read_u32_be(cursor),participants=read_u32_be(cursor+4);
   uint64_t expiry=read_u64_be(cursor+16),arc=read_u64_be(cursor+24);
-  if (mode<BENCH_MODE_ORIGINAL_ITEMWISE || mode>BENCH_MODE_BJP_MSM ||
+  if (mode>BENCH_MODE_OVERLAPPED_ITEMWISE ||
+      (mode==BENCH_MODE_OVERLAPPED_ITEMWISE &&
+       header.count>BENCH_MAX_OVERLAP_ITEMS) ||
       participants<2 || participants>(BENCH_MAX_ITEMS+1u)/2u ||
-      header.count!=2u*participants-1u || !expiry || !arc) {
+      header.count!=2u*participants-1u || !expiry) {
+    fprintf(stderr,
+            "worker assignment metadata rejected: mode=%u participants=%u "
+            "count=%u expiry=%llu arc=%llu pair=%u execution=%llu\n",
+            mode, participants, header.count, (unsigned long long) expiry,
+            (unsigned long long) arc, header.pair_id,
+            (unsigned long long) header.execution_id);
     free(frame);
     return RLC_ERR;
   }
@@ -128,18 +177,125 @@ static void write_u32(uint8_t out[4], uint32_t value) {
   out[3] = (uint8_t) value;
 }
 
+static int begin_journal_session(server_session_t *session,
+                                 const bench_options_t *options) {
+  uint8_t encoded[8], *saved = NULL;
+  size_t saved_size = 0;
+  uint64_t now = (uint64_t) time(NULL);
+  const uint8_t *sid = session->transcript.parent_sid;
+  journal_deadline = 0;
+  journal_aborted = 0;
+  if (options->context_expiry == 0 || UINT64_MAX - now < options->context_expiry)
+    return RLC_ERR;
+  if (phase_journal_fd < 0) {
+    journal_deadline = now + options->context_expiry;
+    return RLC_OK;
+  }
+  int found = phase_journal_load(phase_journal_fd, sid, PHASE_PARENT_DEADLINE,
+                                 now, NULL, 0, &saved, &saved_size);
+  if (found < 0 || (found == 1 && saved_size != sizeof(encoded))) {
+    free(saved);
+    return RLC_ERR;
+  }
+  if (found == 0) {
+    const uint8_t *initial_sid = bench_mode_is_coalesced(options->mode)
+        ? sid : bench_active_sid(&session->transcript, options->mode, 0);
+    /* An older journal may contain nonce scalars and obsolete commitments.
+     * Its first request must not be treated as a fresh session. */
+    found = phase_journal_load(phase_journal_fd, initial_sid,
+                               PHASE_REQUEST + BENCH_MSG_BATCH_INIT,
+                               now, NULL, 0, &saved, &saved_size);
+    free(saved);
+    if (found != 0) return RLC_ERR;
+    journal_deadline = now + options->context_expiry;
+    write_u32(encoded, (uint32_t) (journal_deadline >> 32));
+    write_u32(encoded + 4, (uint32_t) journal_deadline);
+    return phase_journal_store(phase_journal_fd, sid, PHASE_PARENT_DEADLINE,
+                               journal_deadline, NULL, 0, encoded,
+                               sizeof(encoded)) == 0 ? RLC_OK : RLC_ERR;
+  }
+  journal_deadline = read_u64_be(saved);
+  free(saved);
+  if (journal_deadline <= now) return RLC_ERR;
+  session->resumed = 1;
+  found = phase_journal_load(phase_journal_fd, sid, PHASE_PARENT_ABORT,
+                             now, NULL, 0, &saved, &saved_size);
+  free(saved);
+  if (found < 0 || (found == 1 && saved_size != 0)) return RLC_ERR;
+  journal_aborted = found == 1;
+  return RLC_OK;
+}
+
+static int cached_response(const uint8_t sid[BENCH_DIGEST_BYTES],
+                            bench_msg_type_t type, uint8_t **frame,
+                            size_t *length) {
+  bench_header_t header;
+  uint64_t now = (uint64_t) time(NULL);
+  if (now >= journal_deadline) return -1;
+  int found = phase_journal_load(phase_journal_fd, sid, PHASE_RESPONSE + type,
+                                 now, NULL, 0, frame, length);
+  if (found == 1 &&
+      (bench_read_header(*frame, *length, &header) != RLC_OK ||
+       header.type != (uint32_t) type || !bench_digest_equal(header.sid, sid))) {
+    free(*frame);
+    *frame = NULL;
+    *length = 0;
+    return -1;
+  }
+  return found;
+}
+
 static void print_hex(const uint8_t *value, size_t length) {
   size_t i;
   for (i = 0; i < length; i++) printf("%02x", value[i]);
 }
 
-static int send_frame(void *socket, const uint8_t *frame, size_t length,
-                      server_metrics_t *metrics) {
-  if (bench_send_frame(socket, frame, length) != RLC_OK) return RLC_ERR;
+static int send_frame_internal(void *socket, uint8_t *frame, size_t length,
+                               int worker_done, server_metrics_t *metrics) {
+  if (phase_journal_fd >= 0) {
+    bench_header_t header;
+    uint8_t *saved = NULL;
+    size_t saved_size = 0;
+    uint64_t now = (uint64_t)time(NULL);
+    if (bench_read_header(frame, length, &header) != RLC_OK) return RLC_ERR;
+    if (header.type != BENCH_MSG_ABORT) {
+      int found = cached_response(header.sid, header.type, &saved, &saved_size);
+      if (found < 0 || (found == 1 && saved_size != length)) {
+        free(saved); return RLC_ERR;
+      }
+      if (found == 1) {
+        /* Persisted proof/salt bytes are authoritative for exact replay. */
+        memcpy(frame, saved, length);
+        explicit_bzero(saved, saved_size); free(saved);
+      } else if (journal_aborted || now >= journal_deadline ||
+          phase_journal_store(phase_journal_fd, header.sid,
+              PHASE_RESPONSE + header.type, journal_deadline,
+              NULL, 0, frame, length) != 0) return RLC_ERR;
+      if (crash_after_phase == header.type)
+        _exit(99);
+    }
+  }
+  if (worker_done) {
+    uint8_t envelope[BENCH_WORKER_DONE_BYTES];
+    if (length != BENCH_COMPLETION_FRAME_BYTES ||
+        journal_deadline <= (uint64_t) time(NULL)) return RLC_ERR;
+    memcpy(envelope, frame, length);
+    write_u32(envelope + length, (uint32_t) (journal_deadline >> 32));
+    write_u32(envelope + length + 4, (uint32_t) journal_deadline);
+    if (bench_send_frame(socket, envelope, sizeof(envelope)) != RLC_OK)
+      return RLC_ERR;
+  } else if (bench_send_frame(socket, frame, length) != RLC_OK) {
+    return RLC_ERR;
+  }
   metrics->sent_frames++;
   metrics->send_calls++;
   metrics->bytes_sent += length;
   return RLC_OK;
+}
+
+static int send_frame(void *socket, uint8_t *frame, size_t length,
+                      server_metrics_t *metrics) {
+  return send_frame_internal(socket, frame, length, 0, metrics);
 }
 
 static void send_abort(void *socket, const bench_options_t *options,
@@ -151,24 +307,137 @@ static void send_abort(void *socket, const bench_options_t *options,
   (void) send_frame(socket, frame, sizeof(frame), metrics);
 }
 
+static void abort_session_durably(
+    void *socket, const bench_options_t *options,
+    const uint8_t sid[BENCH_DIGEST_BYTES], server_metrics_t *metrics) {
+  if (phase_journal_fd >= 0 && journal_deadline > (uint64_t) time(NULL) &&
+      phase_journal_store(phase_journal_fd, sid, PHASE_PARENT_ABORT,
+                          journal_deadline, NULL, 0, NULL, 0) != 0) {
+    fprintf(stderr, "could not persist abort tombstone\n");
+    return;
+  }
+  send_abort(socket, options, sid, metrics);
+}
+
+static const uint8_t *active_sid(const server_session_t *session,
+                                 bench_mode_t mode, unsigned ordinal);
+
+static int replay_direct_request(void *socket, const bench_options_t *options,
+                                 server_session_t *session,
+                                 const bench_header_t *request_header,
+                                 const uint8_t *request, size_t request_length,
+                                 server_metrics_t *metrics) {
+  const unsigned ordinal = request_header->first_ordinal;
+  const int per_item = !bench_mode_is_coalesced(options->mode);
+  const uint64_t now = (uint64_t) time(NULL);
+  bench_msg_type_t reply;
+  uint8_t *record = NULL, *status_frame = NULL, *response = NULL;
+  size_t record_size = 0, status_size = 0, response_size = 0;
+  int result = RLC_ERR;
+
+  if (phase_journal_fd < 0 || options->use_gateway || now >= journal_deadline ||
+      ordinal >= options->count ||
+      request_header->count != (per_item ? 1u : options->count) ||
+      (!per_item && ordinal != 0) ||
+      !bench_digest_equal(request_header->sid,
+                         active_sid(session, options->mode, ordinal)))
+    return RLC_ERR;
+
+  switch (request_header->type) {
+    case BENCH_MSG_BATCH_INIT: reply = BENCH_MSG_SERVER_COMMIT; break;
+    case BENCH_MSG_CLIENT_NONCE: reply = BENCH_MSG_SERVER_OPEN; break;
+    case BENCH_MSG_CLIENT_FINAL:
+      if (options->mode == BENCH_MODE_ORIGINAL_ITEMWISE &&
+          ordinal != options->count - 1u) return RLC_ERR;
+      reply = BENCH_MSG_DONE;
+      break;
+    default: return RLC_ERR;
+  }
+
+  if (phase_journal_load(phase_journal_fd, request_header->sid,
+                        PHASE_REQUEST + request_header->type, now,
+                        request, request_length, &record, &record_size) != 1 ||
+      record_size != 0) goto cleanup;
+  const uint8_t *reply_sid = reply == BENCH_MSG_DONE
+      ? session->transcript.parent_sid : request_header->sid;
+  if (reply == BENCH_MSG_DONE && bench_mode_uses_msm(options->mode)) {
+    if (cached_response(reply_sid, BENCH_MSG_FINAL_STATUS, &status_frame,
+                       &status_size) != 1 ||
+        status_size < BENCH_HEADER_SIZE + STATUS_CORE_BYTES) goto cleanup;
+    if (read_u32_be(status_frame + BENCH_HEADER_SIZE + 2u * BENCH_SALT_BYTES)) {
+      result = send_frame(socket, status_frame, status_size, metrics);
+      if (result == RLC_OK) session->terminal_replay = -1;
+      goto cleanup;
+    }
+  }
+  if (cached_response(reply_sid, reply, &response, &response_size) != 1 ||
+      (reply == BENCH_MSG_DONE &&
+       response_size != BENCH_COMPLETION_FRAME_BYTES)) goto cleanup;
+  if (status_frame != NULL &&
+      send_frame(socket, status_frame, status_size, metrics) != RLC_OK)
+    goto cleanup;
+  result = send_frame(socket, response, response_size, metrics);
+  if (result == RLC_OK && reply == BENCH_MSG_DONE) session->terminal_replay = 1;
+
+cleanup:
+  free(record);
+  free(status_frame);
+  free(response);
+  return result;
+}
+
+static int journal_request(const uint8_t sid[BENCH_DIGEST_BYTES],
+                           bench_msg_type_t type, int require_saved,
+                           const uint8_t *frame, size_t length) {
+  if (phase_journal_fd >= 0) {
+    uint8_t *saved = NULL;
+    size_t saved_size = 0;
+    uint64_t now = (uint64_t)time(NULL);
+    int found = now >= journal_deadline ? -1 : phase_journal_load(phase_journal_fd, sid,
+        PHASE_REQUEST + type, now, frame, length, &saved, &saved_size);
+    if (saved) { explicit_bzero(saved, saved_size); free(saved); }
+    if (found < 0 || (found == 0 &&
+        (journal_aborted || require_saved ||
+         phase_journal_store(phase_journal_fd, sid, PHASE_REQUEST + type,
+             journal_deadline, frame, length, NULL, 0) != 0))) return RLC_ERR;
+    if (crash_after_phase == (unsigned) type)
+      _exit(99);
+  }
+  return RLC_OK;
+}
+
 static int receive_expected(
-    void *socket, bench_msg_type_t type, unsigned count, unsigned pair_id,
-    unsigned first, uint64_t execution_id,
-    const uint8_t sid[BENCH_DIGEST_BYTES], uint8_t **frame, size_t *length,
+    void *socket, const bench_options_t *options, server_session_t *session,
+    bench_msg_type_t type, unsigned count, unsigned first,
+    int require_journaled_request,
+    uint8_t **frame, size_t *length,
     server_metrics_t *metrics) {
   bench_header_t header;
-  if (bench_recv_frame(socket, frame, length) != RLC_OK) return RLC_ERR;
-  metrics->received_frames++;
-  metrics->receive_calls++;
-  metrics->bytes_received += *length;
-  if (bench_read_header(*frame, *length, &header) != RLC_OK ||
-      header.type != (uint32_t) type || header.count != count ||
-      header.pair_id != pair_id || header.first_ordinal != first ||
-      header.execution_id != execution_id ||
-      !bench_digest_equal(header.sid, sid)) {
+  const uint8_t *sid = active_sid(session, options->mode, first);
+  for (;;) {
+    if (bench_recv_frame(socket, frame, length) != RLC_OK) return RLC_ERR;
+    metrics->received_frames++;
+    metrics->receive_calls++;
+    metrics->bytes_received += *length;
+    if (bench_read_header(*frame, *length, &header) != RLC_OK ||
+        header.pair_id != options->pair_id ||
+        header.execution_id != options->execution_id) {
+      free(*frame);
+      *frame = NULL;
+      return RLC_ERR;
+    }
+    if (header.type == (uint32_t) type && header.count == count &&
+        header.first_ordinal == first && bench_digest_equal(header.sid, sid))
+      break;
+    int replayed = replay_direct_request(socket, options, session, &header,
+                                        *frame, *length, metrics);
     free(*frame);
     *frame = NULL;
-    return RLC_ERR;
+    if (replayed != RLC_OK || session->terminal_replay) return RLC_ERR;
+  }
+  if (journal_request(sid, type, require_journaled_request,
+                      *frame, *length) != RLC_OK) {
+    free(*frame); *frame = NULL; return RLC_ERR;
   }
   return RLC_OK;
 }
@@ -258,9 +527,9 @@ static size_t item_sid_prefix(bench_mode_t mode) {
 
 static const uint8_t *active_sid(const server_session_t *session,
                                  bench_mode_t mode, unsigned ordinal) {
-  return mode == BENCH_MODE_ORIGINAL_ITEMWISE
-             ? bench_active_sid(&session->transcript, mode, ordinal)
-             : session->transcript.parent_sid;
+  return bench_mode_is_coalesced(mode)
+             ? session->transcript.parent_sid
+             : bench_active_sid(&session->transcript, mode, ordinal);
 }
 
 static void write_item_sid(uint8_t **cursor, bench_mode_t mode,
@@ -331,10 +600,8 @@ static int receive_init(void *socket, const bench_options_t *options,
   uint8_t *frame = NULL;
   size_t length = 0;
   int status = RLC_ERR;
-  if (receive_expected(socket, BENCH_MSG_BATCH_INIT, count, options->pair_id,
-                       first, options->execution_id,
-                       active_sid(session, options->mode, first), &frame,
-                       &length, metrics) == RLC_OK &&
+  if (receive_expected(socket, options, session, BENCH_MSG_BATCH_INIT, count,
+                       first, session->resumed, &frame, &length, metrics) == RLC_OK &&
       parse_init(options, session, first, count, frame, length,
                  base_client_public) == RLC_OK) {
     status = RLC_OK;
@@ -375,6 +642,27 @@ static uint8_t *build_commit(const bench_options_t *options,
   uint8_t *cursor;
   unsigned i;
   *length = BENCH_HEADER_SIZE + proof_bytes + (size_t) count * stride;
+  if (session->resumed) {
+    size_t saved_length = 0;
+    if (cached_response(active_sid(session, options->mode, first),
+                        BENCH_MSG_SERVER_COMMIT, &frame, &saved_length) != 1 ||
+        saved_length != *length) {
+      free(frame);
+      return NULL;
+    }
+    const uint8_t *saved_item = frame + BENCH_HEADER_SIZE + proof_bytes;
+    for (i = 0; i < count; i++) {
+      unsigned ordinal = first + i;
+      if (check_item_sid(&saved_item, options->mode, &session->transcript,
+                         ordinal) != RLC_OK) {
+        free(frame);
+        return NULL;
+      }
+      ec_read_bin(session->commitments[ordinal], saved_item, BENCH_POINT_BYTES);
+      saved_item += BENCH_POINT_BYTES;
+    }
+    return frame;
+  }
   frame = calloc(1, *length);
   if (frame == NULL) return NULL;
   bench_write_header_sid(frame, BENCH_MSG_SERVER_COMMIT, count,
@@ -436,6 +724,7 @@ static int prepare_open(tumbler_state_t state,
                                session->challenges[ordinal]) == RLC_OK) {
     status = RLC_OK;
   }
+  bn_zero(session->server_nonce_scalars[ordinal]);
   bn_free(secret);
   return status;
 }
@@ -449,6 +738,43 @@ static uint8_t *build_open(tumbler_state_t state,
   uint8_t *cursor;
   unsigned i;
   *length = BENCH_HEADER_SIZE + (size_t) count * stride;
+  if (session->resumed) {
+    size_t saved_length = 0;
+    if (cached_response(active_sid(session, options->mode, first),
+                        BENCH_MSG_SERVER_OPEN, &frame, &saved_length) != 1 ||
+        saved_length != *length) {
+      free(frame);
+      return NULL;
+    }
+    const uint8_t *saved_item = frame + BENCH_HEADER_SIZE;
+    for (i = 0; i < count; i++) {
+      unsigned ordinal = first + i;
+      if (check_item_sid(&saved_item, options->mode, &session->transcript,
+                         ordinal) != RLC_OK) {
+        free(frame);
+        return NULL;
+      }
+      ec_read_bin(session->server_nonces[ordinal], saved_item, BENCH_POINT_BYTES);
+      saved_item += BENCH_POINT_BYTES;
+      bn_read_bin(session->openings[ordinal], saved_item, BENCH_SCALAR_BYTES);
+      saved_item += BENCH_SCALAR_BYTES;
+      bn_read_bin(session->server_partials[ordinal], saved_item, BENCH_SCALAR_BYTES);
+      saved_item += BENCH_SCALAR_BYTES;
+      if (bench_pedersen_verify(
+              session->commitments[ordinal], session->openings[ordinal],
+              bench_active_sid(&session->transcript, options->mode, ordinal),
+              session->transcript.item_digests + (size_t) ordinal * BENCH_DIGEST_BYTES,
+              session->server_nonces[ordinal]) == 0 ||
+          bench_joint_challenge(session->challenges[ordinal],
+              session->transcript.message_digests + (size_t) ordinal * BENCH_DIGEST_BYTES,
+              session->client_nonces[ordinal], session->server_nonces[ordinal],
+              session->transcript.statements[ordinal]) != RLC_OK) {
+        free(frame);
+        return NULL;
+      }
+    }
+    return frame;
+  }
   frame = calloc(1, *length);
   if (frame == NULL) return NULL;
   bench_write_header_sid(frame, BENCH_MSG_SERVER_OPEN, count,
@@ -565,14 +891,46 @@ static int verify_aggregate(server_session_t *session,
   bench_verify_metrics_t aggregate = {0};
   int client_ok;
   int full_ok;
-  if (bench_random_salt(random) != RLC_OK ||
+  int restored = 0;
+  if (phase_journal_fd >= 0) {
+    uint8_t *saved = NULL;
+    size_t saved_size = 0;
+    int found = phase_journal_load(phase_journal_fd,
+        session->transcript.parent_sid, 2, (uint64_t)time(NULL),
+        NULL, 0, &saved, &saved_size);
+    if (found < 0 || (found == 1 && saved_size != 2u * BENCH_SALT_BYTES)) {
+      if (saved) { explicit_bzero(saved, saved_size); free(saved); }
+      return RLC_ERR;
+    }
+    if (found == 1) {
+      memcpy(client_salt, saved, BENCH_SALT_BYTES);
+      memcpy(full_salt, saved + BENCH_SALT_BYTES, BENCH_SALT_BYTES);
+      explicit_bzero(saved, saved_size);
+      free(saved);
+      restored = 1;
+    }
+  }
+  if (!restored && (bench_random_salt(random) != RLC_OK ||
       bench_derive_verifier_salt(
           client_salt, "CLIENT-PARTIAL", session->transcript.parent_sid,
           session->transcript.batch_digest, random) != RLC_OK ||
       bench_random_salt(random) != RLC_OK ||
       bench_derive_verifier_salt(
           full_salt, "FULL-PRESIGNATURE", session->transcript.parent_sid,
-          session->transcript.batch_digest, random) != RLC_OK) return RLC_ERR;
+          session->transcript.batch_digest, random) != RLC_OK)) return RLC_ERR;
+  if (!restored && phase_journal_fd >= 0) {
+    /* CLIENT_FINAL was fixed and journaled before salts are sampled. Persist
+     * them before verification so recovery and the audit use the wire salts. */
+    uint8_t saved[2u * BENCH_SALT_BYTES];
+    uint64_t now = (uint64_t)time(NULL);
+    memcpy(saved, client_salt, BENCH_SALT_BYTES);
+    memcpy(saved + BENCH_SALT_BYTES, full_salt, BENCH_SALT_BYTES);
+    int stored = !journal_aborted && now < journal_deadline &&
+        phase_journal_store(phase_journal_fd, session->transcript.parent_sid,
+            2, journal_deadline, NULL, 0, saved, sizeof(saved)) == 0;
+    explicit_bzero(saved, sizeof(saved));
+    if (!stored) return RLC_ERR;
+  }
   client_ok = bench_joint_batch_verify(
       BENCH_EQUATION_CLIENT_PARTIAL, &session->transcript, options->mode,
       0, options->count, session->client_nonces, session->server_nonces,
@@ -652,7 +1010,8 @@ static int send_done(void *socket, const bench_options_t *options,
                          options->pair_id, 0, options->execution_id,
                          session->transcript.parent_sid);
   memcpy(frame + BENCH_HEADER_SIZE, completion, BENCH_DIGEST_BYTES);
-  if (send_frame(socket, frame, sizeof(frame), metrics) != RLC_OK) {
+  if (send_frame_internal(socket, frame, sizeof(frame),
+                          options->pool_worker, metrics) != RLC_OK) {
     return RLC_ERR;
   }
   if (!options->pool_worker) return RLC_OK;
@@ -699,6 +1058,10 @@ static int run_coalesced(tumbler_state_t state, void *socket,
                        server_key_proof) != RLC_OK) goto cleanup;
   invalid = calloc(options->count, sizeof(*invalid));
   if (invalid == NULL) goto cleanup;
+  if (begin_journal_session(&session, options) != RLC_OK) {
+    send_abort(socket, options, session.transcript.parent_sid, metrics);
+    goto cleanup;
+  }
 
   phase = bench_monotonic_ns();
   if (receive_init(socket, options, &session, 0, options->count,
@@ -710,13 +1073,12 @@ static int run_coalesced(tumbler_state_t state, void *socket,
   phase = bench_monotonic_ns();
   frame = build_commit(options, &session, 0, options->count, &length);
   if (frame == NULL || send_frame(socket, frame, length, metrics) != RLC_OK) {
-    goto cleanup;
+    goto abort_session;
   }
   free(frame);
   frame = NULL;
-  if (receive_expected(socket, BENCH_MSG_CLIENT_NONCE, options->count,
-                       options->pair_id, 0, options->execution_id,
-                       session.transcript.parent_sid, &received,
+  if (receive_expected(socket, options, &session, BENCH_MSG_CLIENT_NONCE,
+                       options->count, 0, session.resumed, &received,
                        &received_length, metrics) != RLC_OK ||
       parse_nonce(options, &session, 0, options->count, received,
                   received_length) != RLC_OK) goto abort_session;
@@ -724,16 +1086,15 @@ static int run_coalesced(tumbler_state_t state, void *socket,
   received = NULL;
   frame = build_open(state, options, &session, 0, options->count, &length);
   if (frame == NULL || send_frame(socket, frame, length, metrics) != RLC_OK) {
-    goto cleanup;
+    goto abort_session;
   }
   free(frame);
   frame = NULL;
   metrics->generate_response_ns += bench_monotonic_ns() - phase;
 
   phase = bench_monotonic_ns();
-  if (receive_expected(socket, BENCH_MSG_CLIENT_FINAL, options->count,
-                       options->pair_id, 0, options->execution_id,
-                       session.transcript.parent_sid, &received,
+  if (receive_expected(socket, options, &session, BENCH_MSG_CLIENT_FINAL,
+                       options->count, 0, 0, &received,
                        &received_length, metrics) != RLC_OK ||
       parse_final(options, &session, 0, options->count, received,
                   received_length) != RLC_OK) goto abort_session;
@@ -743,12 +1104,13 @@ static int run_coalesced(tumbler_state_t state, void *socket,
     verify_status = verify_aggregate(&session, options, metrics,
                                      client_salt, full_salt, invalid,
                                      &invalid_count);
+    if (verify_status != RLC_OK && invalid_count == 0) goto abort_session;
     frame = build_status(options, &session, client_salt, full_salt,
                          invalid, invalid_count, &length);
     if (frame == NULL || send_frame(socket, frame, length, metrics) != RLC_OK ||
         bench_status_digest(frame + BENCH_HEADER_SIZE,
                             length - BENCH_HEADER_SIZE,
-                            status_digest) != RLC_OK) goto cleanup;
+                            status_digest) != RLC_OK) goto abort_session;
     free(frame);
     frame = NULL;
     if (verify_status != RLC_OK) goto cleanup;
@@ -769,7 +1131,7 @@ static int run_coalesced(tumbler_state_t state, void *socket,
   }
   metrics->verify_final_ns += bench_monotonic_ns() - phase;
   if (send_done(socket, options, &session, status_digest, metrics) != RLC_OK) {
-    goto cleanup;
+    goto abort_session;
   }
   metrics->sessions++;
   metrics->protocol_wall_ns += bench_monotonic_ns() - started;
@@ -777,7 +1139,10 @@ static int run_coalesced(tumbler_state_t state, void *socket,
   goto cleanup;
 
 abort_session:
-  send_abort(socket, options, session.transcript.parent_sid, metrics);
+  if (session.terminal_replay == 0)
+    abort_session_durably(socket, options, session.transcript.parent_sid, metrics);
+  else if (session.terminal_replay > 0)
+    status = RLC_OK;
 cleanup:
   free(frame);
   free(received);
@@ -806,6 +1171,10 @@ static int run_pipelined(tumbler_state_t state, void *socket,
                        server_key_proof) != RLC_OK) goto cleanup;
   frames = calloc(options->count, sizeof(*frames));
   if (frames == NULL) goto cleanup;
+  if (begin_journal_session(&session, options) != RLC_OK) {
+    send_abort(socket, options, session.transcript.parent_sid, metrics);
+    goto cleanup;
+  }
 
   phase = bench_monotonic_ns();
   for (i = 0; i < options->count; i++) {
@@ -820,17 +1189,15 @@ static int run_pipelined(tumbler_state_t state, void *socket,
     size_t length;
     frames[i] = build_commit(options, &session, i, 1, &length);
     if (frames[i] == NULL ||
-        send_frame(socket, frames[i], length, metrics) != RLC_OK) goto cleanup;
+        send_frame(socket, frames[i], length, metrics) != RLC_OK) goto abort_session;
     free(frames[i]);
     frames[i] = NULL;
   }
   for (i = 0; i < options->count; i++) {
     size_t length = 0;
     if (receive_expected(
-            socket, BENCH_MSG_CLIENT_NONCE, 1, options->pair_id, i,
-            options->execution_id,
-            bench_active_sid(&session.transcript, options->mode, i),
-            &frames[i], &length, metrics) != RLC_OK ||
+            socket, options, &session, BENCH_MSG_CLIENT_NONCE, 1, i,
+            session.resumed, &frames[i], &length, metrics) != RLC_OK ||
         parse_nonce(options, &session, i, 1, frames[i], length) != RLC_OK) {
       goto abort_session;
     }
@@ -841,7 +1208,7 @@ static int run_pipelined(tumbler_state_t state, void *socket,
     size_t length;
     frames[i] = build_open(state, options, &session, i, 1, &length);
     if (frames[i] == NULL ||
-        send_frame(socket, frames[i], length, metrics) != RLC_OK) goto cleanup;
+        send_frame(socket, frames[i], length, metrics) != RLC_OK) goto abort_session;
     free(frames[i]);
     frames[i] = NULL;
   }
@@ -850,10 +1217,8 @@ static int run_pipelined(tumbler_state_t state, void *socket,
   for (i = 0; i < options->count; i++) {
     size_t length = 0;
     if (receive_expected(
-            socket, BENCH_MSG_CLIENT_FINAL, 1, options->pair_id, i,
-            options->execution_id,
-            bench_active_sid(&session.transcript, options->mode, i),
-            &frames[i], &length, metrics) != RLC_OK ||
+            socket, options, &session, BENCH_MSG_CLIENT_FINAL, 1, i,
+            0, &frames[i], &length, metrics) != RLC_OK ||
         parse_final(options, &session, i, 1, frames[i], length) != RLC_OK ||
         verify_itemwise(&session, i, 1, metrics,
                         invalid, &invalid_count) != RLC_OK) {
@@ -864,7 +1229,7 @@ static int run_pipelined(tumbler_state_t state, void *socket,
   }
   if (bench_status_digest(NULL, 0, status_digest) != RLC_OK ||
       send_done(socket, options, &session, status_digest, metrics) != RLC_OK) {
-    goto cleanup;
+    goto abort_session;
   }
   metrics->verify_final_ns += bench_monotonic_ns() - phase;
   metrics->sessions += options->count;
@@ -873,7 +1238,10 @@ static int run_pipelined(tumbler_state_t state, void *socket,
   goto cleanup;
 
 abort_session:
-  send_abort(socket, options, session.transcript.parent_sid, metrics);
+  if (session.terminal_replay == 0)
+    abort_session_durably(socket, options, session.transcript.parent_sid, metrics);
+  else if (session.terminal_replay > 0)
+    status = RLC_OK;
 cleanup:
   if (frames != NULL) {
     for (i = 0; i < options->count; i++) free(frames[i]);
@@ -881,6 +1249,137 @@ cleanup:
   free(frames);
   free_session(&session);
   return status;
+}
+
+static int run_overlapped(tumbler_state_t state, void *socket,
+                          const bench_options_t *options,
+                          server_metrics_t *metrics,
+                          const uint8_t server_key_proof[
+                              BENCH_KEY_OWNERSHIP_PROOF_BYTES]) {
+  static const bench_msg_type_t request_by_progress[] = {
+      BENCH_MSG_BATCH_INIT, BENCH_MSG_CLIENT_NONCE, BENCH_MSG_CLIENT_FINAL};
+  server_session_t session = {0};
+  uint8_t progress[BENCH_MAX_OVERLAP_ITEMS] = {0};
+  uint8_t status_digest[BENCH_DIGEST_BYTES];
+  uint8_t *frame = NULL, *reply = NULL;
+  size_t length = 0, reply_length = 0;
+  unsigned completed = 0;
+  const long long started = bench_monotonic_ns();
+  int status = RLC_ERR;
+  if (allocate_session(&session, options, state->bob_ec_pk->pk,
+                       state->tumbler_ec_pk->pk,
+                       server_key_proof) != RLC_OK) goto cleanup;
+  if (begin_journal_session(&session, options) != RLC_OK) {
+    send_abort(socket, options, session.transcript.parent_sid, metrics);
+    goto cleanup;
+  }
+  while (completed < options->count) {
+    bench_header_t header;
+    if (bench_recv_frame(socket, &frame, &length) != RLC_OK) goto abort;
+    metrics->received_frames++;
+    metrics->receive_calls++;
+    metrics->bytes_received += length;
+    if (bench_read_header(frame, length, &header) != RLC_OK ||
+        header.pair_id != options->pair_id ||
+        header.execution_id != options->execution_id ||
+        header.count != 1 || header.first_ordinal >= options->count)
+      goto abort;
+    unsigned i = header.first_ordinal;
+    const uint8_t *sid = active_sid(&session, options->mode, i);
+    if (!bench_digest_equal(header.sid, sid)) goto abort;
+    if (progress[i] >= sizeof(request_by_progress) / sizeof(*request_by_progress) ||
+        header.type != (uint32_t) request_by_progress[progress[i]]) {
+      if (replay_direct_request(socket, options, &session, &header, frame,
+                                length, metrics) != RLC_OK) goto abort;
+      if (session.terminal_replay > 0) {
+        status = RLC_OK;
+        goto cleanup;
+      }
+      free(frame);
+      frame = NULL;
+      continue;
+    }
+    const long long phase = bench_monotonic_ns();
+    if (journal_request(sid, (bench_msg_type_t) header.type,
+                        session.resumed && header.type != BENCH_MSG_CLIENT_FINAL,
+                        frame, length) != RLC_OK) goto abort;
+    switch (header.type) {
+      case BENCH_MSG_BATCH_INIT:
+        if ((i != 0 && progress[0] == 0) ||
+            parse_init(options, &session, i, 1, frame, length,
+                       state->bob_ec_pk->pk) != RLC_OK) goto abort;
+        metrics->verify_request_ns += bench_monotonic_ns() - phase;
+        {
+          const long long response = bench_monotonic_ns();
+          reply = build_commit(options, &session, i, 1, &reply_length);
+          if (reply == NULL ||
+              send_frame(socket, reply, reply_length, metrics) != RLC_OK)
+            goto abort;
+          metrics->generate_response_ns += bench_monotonic_ns() - response;
+        }
+        break;
+      case BENCH_MSG_CLIENT_NONCE:
+        if (parse_nonce(options, &session, i, 1, frame, length) != RLC_OK)
+          goto abort;
+        reply = build_open(state, options, &session, i, 1, &reply_length);
+        if (reply == NULL ||
+            send_frame(socket, reply, reply_length, metrics) != RLC_OK)
+          goto abort;
+        metrics->generate_response_ns += bench_monotonic_ns() - phase;
+        break;
+      case BENCH_MSG_CLIENT_FINAL: {
+        uint32_t invalid[1];
+        unsigned invalid_count;
+        if (parse_final(options, &session, i, 1, frame, length) != RLC_OK ||
+            verify_itemwise(&session, i, 1, metrics, invalid,
+                            &invalid_count) != RLC_OK) goto abort;
+        completed++;
+        metrics->verify_final_ns += bench_monotonic_ns() - phase;
+        break;
+      }
+      default:
+        goto abort;
+    }
+    progress[i]++;
+    free(reply);
+    reply = NULL;
+    free(frame);
+    frame = NULL;
+  }
+  {
+    const long long phase = bench_monotonic_ns();
+    if (bench_status_digest(NULL, 0, status_digest) != RLC_OK ||
+        send_done(socket, options, &session, status_digest, metrics) != RLC_OK)
+      goto abort;
+    metrics->verify_final_ns += bench_monotonic_ns() - phase;
+  }
+  metrics->sessions += completed;
+  metrics->protocol_wall_ns += bench_monotonic_ns() - started;
+  status = RLC_OK;
+  goto cleanup;
+
+abort:
+  abort_session_durably(socket, options, session.transcript.parent_sid, metrics);
+cleanup:
+  free(reply);
+  free(frame);
+  free_session(&session);
+  return status;
+}
+
+static int run_session(tumbler_state_t state, void *socket,
+                       const bench_options_t *options,
+                       server_metrics_t *metrics,
+                       const uint8_t server_key_proof[
+                           BENCH_KEY_OWNERSHIP_PROOF_BYTES]) {
+  switch (options->mode) {
+    case BENCH_MODE_ORIGINAL_ITEMWISE:
+      return run_pipelined(state, socket, options, metrics, server_key_proof);
+    case BENCH_MODE_OVERLAPPED_ITEMWISE:
+      return run_overlapped(state, socket, options, metrics, server_key_proof);
+    default:
+      return run_coalesced(state, socket, options, metrics, server_key_proof);
+  }
 }
 
 static void print_server_metrics(const bench_options_t *options,
@@ -923,6 +1422,8 @@ static void print_server_metrics(const bench_options_t *options,
 }
 
 int main(int argc, char **argv) {
+  if (argc == 2 && !strcmp(argv[1], "--pedersen-generator-sec1"))
+    return bench_print_pedersen_generator();
   int result_status = RLC_OK;
   void *context = NULL;
   void *socket = NULL;
@@ -953,6 +1454,12 @@ int main(int argc, char **argv) {
     return 1;
   }
   context = zmq_ctx_new();
+  if (options.phase_journal[0]) {
+    phase_journal_fd = phase_journal_open(options.phase_journal);
+    if (phase_journal_fd < 0) { clean(); return 1; }
+  }
+  crash_after_phase = options.crash_after_journal
+      ? BENCH_MSG_SERVER_COMMIT : options.crash_after_phase;
   if (context == NULL ||
       (options.use_tcp && !options.use_gateway &&
        bench_zap_start(&zap_service, context, &options) != RLC_OK)) {
@@ -1041,7 +1548,9 @@ int main(int argc, char **argv) {
       int pool_failed = 0;
       while (!shutdown) {
         memset(&metrics, 0, sizeof(metrics));
-        if (receive_assignment(socket, &options, &shutdown) != RLC_OK) {
+        if (receive_assignment(socket, &options, pool_sessions != 0,
+                               &shutdown) != RLC_OK) {
+          fprintf(stderr, "pool worker assignment/control frame rejected\n");
           RLC_THROW(ERR_CAUGHT);
         }
         if (shutdown) break;
@@ -1053,11 +1562,8 @@ int main(int argc, char **argv) {
           RLC_THROW(ERR_CAUGHT);
         }
         if (bench_resource_mark(&before) != RLC_OK) RLC_THROW(ERR_CAUGHT);
-        if ((options.mode == BENCH_MODE_ORIGINAL_ITEMWISE
-                 ? run_pipelined(state, socket, &options, &metrics,
-                                 server_key_proof)
-                 : run_coalesced(state, socket, &options, &metrics,
-                                 server_key_proof)) != RLC_OK) {
+        if (run_session(state, socket, &options, &metrics,
+                        server_key_proof) != RLC_OK) {
           pool_failed = 1;
         }
         if (bench_resource_mark(&after) != RLC_OK) RLC_THROW(ERR_CAUGHT);
@@ -1093,11 +1599,8 @@ int main(int argc, char **argv) {
         RLC_THROW(ERR_CAUGHT);
       }
       if (bench_resource_mark(&before) != RLC_OK) RLC_THROW(ERR_CAUGHT);
-      if ((options.mode == BENCH_MODE_ORIGINAL_ITEMWISE
-               ? run_pipelined(state, socket, &options, &metrics,
-                               server_key_proof)
-               : run_coalesced(state, socket, &options, &metrics,
-                               server_key_proof)) != RLC_OK) {
+      if (run_session(state, socket, &options, &metrics,
+                      server_key_proof) != RLC_OK) {
         result_status = RLC_ERR;
       }
       if (bench_resource_mark(&after) != RLC_OK) {
@@ -1121,6 +1624,8 @@ int main(int argc, char **argv) {
   }
 
 cleanup:
+  phase_journal_close(phase_journal_fd);
+  phase_journal_fd = -1;
   if (socket != NULL) zmq_close(socket);
   if (!options.use_gateway) bench_cleanup_endpoint(endpoint);
   if (options.use_tcp && !options.use_gateway) bench_zap_stop(&zap_service);

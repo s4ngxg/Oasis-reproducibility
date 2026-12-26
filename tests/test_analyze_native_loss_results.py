@@ -19,7 +19,7 @@ def manifest(role):
     return {
         "backend": "native-c11-relic",
         "role": role,
-        "service_port": 9000,
+        "service_port": 9300,
         "protocol_source_sha256": "source",
         "campaign_runner_sha256": "runner",
         "loss_role_runner_sha256": "loss-runner",

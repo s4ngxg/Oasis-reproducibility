@@ -1,5 +1,15 @@
 results/*
 !results/README.md
+!results/follow-up/
+results/follow-up/*
+!results/follow-up/README.md
+!results/follow-up/SHA256SUMS.txt
+!results/follow-up/review-20261204-pcap-threshold.json
+!results/follow-up/review-20261204-h2.json
+!results/follow-up/review-20261215-comparator.json
+!results/follow-up/review-20261215-netem.json
+!results/follow-up/public-testnet-settlement-run-20261214T090155Z.json
+!results/follow-up/review-20261215-slas-wan.json
 !results/paper-assets/
 !results/paper-assets/**
 !results/raw-analysis/
@@ -14,9 +24,10 @@ auth/
 .matplotlib/
 .deps/
 vendor/paraswap/two-party computation/.local-deps/
-vendor/paraswap/two-party computation/build-full/
+vendor/paraswap/two-party computation/build-*/
 vendor/paraswap/two-party computation/bin/
 vendor/oasis-linear/build/
 vendor/oasis-linear/bin/
 __pycache__/
 *.pyc
+node_modules/

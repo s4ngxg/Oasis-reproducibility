@@ -24,6 +24,8 @@ const char *bench_mode_name(bench_mode_t mode) {
       return "phase-coalesced-batch-verification";
     case BENCH_MODE_BJP_MSM:
       return "batch-joint-presigning-batch-verification";
+    case BENCH_MODE_OVERLAPPED_ITEMWISE:
+      return "overlapped-independent-itemwise";
     default:
       return "unknown";
   }
@@ -92,7 +94,8 @@ void bench_resource_delta(const bench_resource_mark_t *before,
 }
 
 int bench_mode_is_coalesced(bench_mode_t mode) {
-  return mode != BENCH_MODE_ORIGINAL_ITEMWISE;
+  return mode != BENCH_MODE_ORIGINAL_ITEMWISE &&
+         mode != BENCH_MODE_OVERLAPPED_ITEMWISE;
 }
 
 int bench_mode_is_bjp(bench_mode_t mode) {
@@ -109,7 +112,12 @@ int bench_mode_uses_msm(bench_mode_t mode) {
 }
 
 int bench_mode_uses_explicit_nonce(bench_mode_t mode) {
-  return mode != BENCH_MODE_ORIGINAL_ITEMWISE;
+  return bench_mode_is_coalesced(mode);
+}
+
+int bench_is_client_phase(uint32_t type) {
+  return type == BENCH_MSG_BATCH_INIT || type == BENCH_MSG_CLIENT_NONCE ||
+         type == BENCH_MSG_CLIENT_FINAL || type == BENCH_MSG_ABORT;
 }
 
 size_t bench_request_bytes(bench_mode_t mode) {
@@ -239,6 +247,8 @@ int bench_parse_options(int argc, char **argv, bench_options_t *options) {
   memset(options->context_seed, 0, sizeof(options->context_seed));
   options->context_seed_set = 0;
   memset(options->host_statements, 0, sizeof(options->host_statements));
+  memset(options->host_message_digests, 0, sizeof(options->host_message_digests));
+  memset(options->phase_journal, 0, sizeof(options->phase_journal));
   options->host_output_fd = -1;
   options->host_export_deadline_ns = 0;
   options->host_key_fd = -1;
@@ -251,6 +261,8 @@ int bench_parse_options(int argc, char **argv, bench_options_t *options) {
   options->inject_bad_open = 0;
   options->inject_bad_server_partial = 0;
   options->inject_bad_final = 0;
+  options->crash_after_journal = 0;
+  options->crash_after_phase = 0;
   options->use_tcp = 0;
   options->use_gateway = 0;
   options->pool_worker = 0;
@@ -274,6 +286,8 @@ int bench_parse_options(int argc, char **argv, bench_options_t *options) {
       i++;
       if (strcmp(argv[i], "reference-itemwise") == 0) {
         options->mode = BENCH_MODE_ORIGINAL_ITEMWISE;
+      } else if (strcmp(argv[i], "overlapped-independent-itemwise") == 0) {
+        options->mode = BENCH_MODE_OVERLAPPED_ITEMWISE;
       } else if (strcmp(argv[i], "phase-coalesced-itemwise") == 0) {
         options->mode = BENCH_MODE_PHASE_COALESCED_ITEMWISE;
       } else if (
@@ -412,6 +426,16 @@ int bench_parse_options(int argc, char **argv, bench_options_t *options) {
       options->inject_bad_server_partial = 1;
     } else if (strcmp(argv[i], "--inject-bad-final") == 0) {
       options->inject_bad_final = 1;
+    } else if (strcmp(argv[i], "--crash-after-journal") == 0) {
+      options->crash_after_journal = 1;
+    } else if (strcmp(argv[i], "--crash-after-phase") == 0 && i + 1 < argc) {
+      i++;
+      if (!strcmp(argv[i], "commit")) options->crash_after_phase = BENCH_MSG_SERVER_COMMIT;
+      else if (!strcmp(argv[i], "open")) options->crash_after_phase = BENCH_MSG_SERVER_OPEN;
+      else if (!strcmp(argv[i], "final")) options->crash_after_phase = BENCH_MSG_CLIENT_FINAL;
+      else if (!strcmp(argv[i], "status")) options->crash_after_phase = BENCH_MSG_FINAL_STATUS;
+      else if (!strcmp(argv[i], "done")) options->crash_after_phase = BENCH_MSG_DONE;
+      else return RLC_ERR;
     } else if (strcmp(argv[i], "--execution-id") == 0 && i + 1 < argc) {
       i++;
       if (parse_u64(argv[i], &options->execution_id) != RLC_OK) {
@@ -458,9 +482,13 @@ int bench_parse_options(int argc, char **argv, bench_options_t *options) {
         return RLC_ERR;
       options->host_output_fd = (int) fd;
     } else if ((strcmp(argv[i], "--host-statements") == 0 ||
+                strcmp(argv[i], "--phase-journal") == 0 ||
+                strcmp(argv[i], "--host-message-digests") == 0 ||
                 strcmp(argv[i], "--host-peer-key") == 0) && i + 1 < argc) {
       char *destination = !strcmp(argv[i],"--host-peer-key")
-          ? options->host_peer_key : options->host_statements;
+          ? options->host_peer_key : (!strcmp(argv[i],"--host-message-digests")
+          ? options->host_message_digests : (!strcmp(argv[i],"--phase-journal")
+          ? options->phase_journal : options->host_statements));
       i++;
       if (strlen(argv[i]) == 0 || strlen(argv[i]) >= BENCH_AUTH_PATH_BYTES)
         return RLC_ERR;
@@ -488,6 +516,12 @@ int bench_parse_options(int argc, char **argv, bench_options_t *options) {
   }
   if (options->context_arc_index == 0) {
     options->context_arc_index = (uint64_t) options->pair_id + 1;
+  }
+  if (options->mode == BENCH_MODE_OVERLAPPED_ITEMWISE &&
+      options->count > BENCH_MAX_OVERLAP_ITEMS) {
+    fprintf(stderr, "overlapped-itemwise supports at most %u items\n",
+            BENCH_MAX_OVERLAP_ITEMS);
+    return RLC_ERR;
   }
   return RLC_OK;
 }

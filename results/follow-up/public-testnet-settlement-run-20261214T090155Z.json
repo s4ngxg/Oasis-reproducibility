@@ -1,0 +1,65 @@
+{
+  "schema": "oasis-public-two-ledger-settlement-v1",
+  "public_testnet": true,
+  "linked_claims_verified": true,
+  "sepolia_deployment": {
+    "txid": "0x37a862f14a9ace820af66bfa469478a00a4f961389a475dfb73f1cc59512402e",
+    "block_hash": "0x8d212f3af658f82606d64dd0a355c6f1b184e573767d8bb8253d3214bd8dcf37",
+    "block_height": 12338070,
+    "block_timestamp": 1797278508,
+    "finalized_block_hash": "0x0284e32832806e9d6508e3c2e7ee4a0d5f60c3666fbba7c6a469ce6401d47550",
+    "finalized_height": 12338083
+  },
+  "sepolia_escrow": "0x41e17be3ad3ebf951ac6b18e2073204e234942a3",
+  "verified_at_unix": 1797282043,
+  "native_binary_sha256": {
+    "preswap_client": "d59c51db144e62f05983f02e24211f01c4f3592535305381255b13fd35e0c03e",
+    "preswap_server": "327efd7dfbc71a0cb94b628a0b8a9a8e3943eebf7f7d49117d01454a190e37f0",
+    "host_cycle_tool": "82587531ec05942930a544d083735bcd7959bc9590faea3ce2f117e2e949a6bf"
+  },
+  "scope": "One native Pre-swap fixture with a Signet P2WSH hashlock; no global atomicity proof.",
+  "hprep": "2444b62d6a8f841ae10bf6e4060986fa7a5ca4bd9487e1bf7ed9910edf3cd09d",
+  "native_handoff_sha256": "f119f3e426de448346d7f1a981a64ad49329f08c1cdf9cf4341befb69ac57a2f",
+  "ethereum": {
+    "funding": {
+      "txid": "0x55f35710a14610faedd831afdc38ca59ad0fd6299cfb2b88469ac29ee5e9408d",
+      "block_hash": "0x2f82a8549d5ddb3975f9fd4bdc907639eeda1b1969ec958bb425049650e3db0b",
+      "block_height": 12338150,
+      "block_timestamp": 1797279492,
+      "finalized_block_hash": "0x06eea00d5e70c310cd8d768a6630bfd9c693e74810e12ccf11fa91bc64ab3f25",
+      "finalized_height": 12338270
+    },
+    "claim": {
+      "txid": "0x2020273e16f65b0272f0ada6ad7a7cd3e4b206425c68a278f03de648ef0e3751",
+      "block_hash": "0x8d7dbe08eb11776624f4f05228685de962764348dcc081d583f73c934b2a87cf",
+      "block_height": 12338240,
+      "block_timestamp": 1797280620,
+      "finalized_block_hash": "0x06eea00d5e70c310cd8d768a6630bfd9c693e74810e12ccf11fa91bc64ab3f25",
+      "finalized_height": 12338270
+    },
+    "payout_wei": 1000000000000000,
+    "recipient": "0xa8E7EeaDb6BA09c1B455c53F42747cBfd50FF27C"
+  },
+  "bitcoin": {
+    "funding": {
+      "txid": "00185ebd9cfcadf81227cefde332ec4e28159f8fdc5c1cb517d99b501bf8932c",
+      "block_hash": "0000001372876a1504d22fa8a5979e95570bfba28b89ac428429a994dd74e347",
+      "block_height": 335163,
+      "confirmations": 12,
+      "minimum_confirmations": 2
+    },
+    "claim": {
+      "txid": "0b26b7ef8e6a07379f96d8108db81ba99bfaee9a141b288438b3f58796aa5504",
+      "block_hash": "0000000eaf2cc495f4f5bb0559eb974f3b9efac5ebae2ffa02369cb2079f0e47",
+      "block_height": 335173,
+      "confirmations": 2,
+      "minimum_confirmations": 2
+    },
+    "funding_vout": 1,
+    "paid_sats": 19000,
+    "destination_script": "001497e12b30b6d24cd3c879e4d7764e737f96d67b12",
+    "witness_sha256": "5490cb9caa142f2430120c8e23ed69862aa42c1fd75c9c352c787fea16c6f7d5",
+    "bip143_digest": "7a2d7274a5f5c3dfd8f47e0dad130ba4a1c8dd18a5331b797c45055834a1c718"
+  },
+  "linked_witness_sha256": "5490cb9caa142f2430120c8e23ed69862aa42c1fd75c9c352c787fea16c6f7d5"
+}

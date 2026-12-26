@@ -10,6 +10,7 @@ so a schedule mismatch is rejected by the native protocol.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -19,6 +20,7 @@ import resource
 import shutil
 import statistics
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -28,6 +30,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TextIO
+
+from prune_phase_journals import private_directory, prune_directory
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,9 +45,14 @@ KEYGEN = TPC_ROOT / "bin" / "curve_keygen"
 UPSTREAM_LOCK = ROOT / "vendor" / "paraswap-artifact.lock.json"
 RELIC_SOURCE = ROOT / ".deps" / "relic-src"
 RELIC_COMMIT = "e8b13783dbbe120cff5a68ff460f3bb9bec69666"
+PEDERSEN_RFC9380_SEC1 = (
+    "046031b16f3c7e6ce3fea0cb21025766198387e03f950bdeafb4a9284f45f24416"
+    "9552d0ba7700ea5e004192610c149fa83426f45b7673ebe4d50a83ec2841325a"
+)
 ZAP_DOMAIN = "PARASWAP-OASIS-PRESWAP-v1"
 RANDOMIZATION_DOMAIN = "OASIS-CLOUD-MODE-ORDER-v2"
 EXPERIMENT_ID_DOMAIN = "OASIS-CLOUD-EXPERIMENT-ID-v1"
+SAFE_IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 EXPECTED_AWS_REGIONS = {
     "eu_to_us": {"client": "eu-central-1", "server": "us-east-1"},
     "sg_to_us": {"client": "ap-southeast-1", "server": "us-east-1"},
@@ -55,12 +64,16 @@ DEFAULT_MODES = (
     "phase-coalesced-batch-verification",
     "batch-joint-presigning-batch-verification",
 )
+OVERLAPPED_MODE = "overlapped-independent-itemwise"
+PER_ITEM_FRAME_MODES = {"reference-itemwise", OVERLAPPED_MODE}
+SUPPORTED_MODES = (*DEFAULT_MODES, OVERLAPPED_MODE)
 PROTOCOL_SOURCES = (
     TPC_ROOT / "CMakeLists.txt",
     TPC_ROOT / "src" / "CMakeLists.txt",
     TPC_ROOT / "include" / "bob.h",
     TPC_ROOT / "include" / "preswap_protocol.h",
     TPC_ROOT / "include" / "completion_journal.h",
+    TPC_ROOT / "include" / "phase_journal.h",
     TPC_ROOT / "include" / "transport_auth.h",
     TPC_ROOT / "include" / "allocation_counter.h",
     TPC_ROOT / "include" / "tumbler.h",
@@ -75,6 +88,7 @@ PROTOCOL_SOURCES = (
     TPC_ROOT / "src" / "preswap_server_v4.c",
     TPC_ROOT / "src" / "preswap_gateway.c",
     TPC_ROOT / "src" / "completion_journal.c",
+    TPC_ROOT / "src" / "phase_journal.c",
     TPC_ROOT / "src" / "preswap_joint.c",
     TPC_ROOT / "src" / "transport_auth.c",
     TPC_ROOT / "src" / "curve_keygen.c",
@@ -82,6 +96,7 @@ PROTOCOL_SOURCES = (
     TPC_ROOT / "src" / "util_profile.c",
     TPC_ROOT / "src" / "util.c",
     UPSTREAM_LOCK,
+    ROOT / "scripts" / "prune_phase_journals.py",
     Path(__file__).resolve(),
 )
 
@@ -100,14 +115,21 @@ class Stage:
 
 
 class StageProcessSampler:
-    """Sample aggregate RSS, active processes, and host run queue."""
+    """Sample process RSS sequentially and expose kernel memory separately.
+
+    Linux does not provide a barrier for reading ``/proc/<pid>/status`` across
+    unrelated processes.  Consequently the RSS aggregate is deliberately not
+    advertised as a synchronized snapshot.  A cgroup ``memory.current`` gauge,
+    when available, is reported as a separate kernel-scoped metric.
+    """
 
     def __init__(self, interval_ms: int):
         self.interval_seconds = interval_ms / 1000.0
         self._pids: set[int] = set()
+        self._identities: dict[int, int | None] = {}
         self._lock = threading.Lock()
         self._stop = threading.Event()
-        self._samples: list[dict[str, float]] = []
+        self._samples: list[dict[str, object]] = []
         self._thread = threading.Thread(target=self._run, daemon=True)
 
     def start(self) -> None:
@@ -116,6 +138,17 @@ class StageProcessSampler:
     def add(self, pid: int) -> None:
         with self._lock:
             self._pids.add(pid)
+            self._identities[pid] = self._process_identity(pid)
+
+    @staticmethod
+    def _process_identity(pid: int) -> int | None:
+        try:
+            fields = Path(f"/proc/{pid}/stat").read_text(
+                encoding="ascii"
+            ).rsplit(")", 1)[1].split()
+            return int(fields[19])  # Linux stat field 22: starttime.
+        except (OSError, ValueError, IndexError):
+            return None
 
     @staticmethod
     def _rss_kb(pid: int) -> int | None:
@@ -125,31 +158,52 @@ class StageProcessSampler:
             ).splitlines():
                 if line.startswith("VmRSS:"):
                     return int(line.split()[1])
-        except (FileNotFoundError, ProcessLookupError, PermissionError):
+        except (OSError, ValueError, IndexError):
             return None
         return None
 
     def _sample(self) -> None:
         with self._lock:
-            pids = tuple(self._pids)
-        rss_values = [
-            value for pid in pids
-            if (value := self._rss_kb(pid)) is not None
-        ]
-        if not rss_values:
+            pids = tuple((pid, self._identities.get(pid)) for pid in self._pids)
+        if not pids:
             return
+        started_ns = time.monotonic_ns()
+        rss_values: list[int] = []
+        missing = 0
+        identity_mismatches = 0
+        for pid, identity in pids:
+            if identity is None or self._process_identity(pid) != identity:
+                missing += 1
+                identity_mismatches += 1
+                continue
+            value = self._rss_kb(pid)
+            if value is None or self._process_identity(pid) != identity:
+                missing += 1
+            else:
+                rss_values.append(value)
+        finished_ns = time.monotonic_ns()
         try:
             load_fields = Path("/proc/loadavg").read_text(encoding="ascii").split()
             load1 = float(load_fields[0])
             runnable = int(load_fields[3].split("/", 1)[0])
         except (OSError, ValueError, IndexError):
-            load1 = 0.0
-            runnable = 0
+            load1 = None
+            runnable = None
+        memory = cgroup_memory_snapshot()
         self._samples.append({
-            "aggregate_rss_kb": float(sum(rss_values)),
+            "aggregate_rss_kb": float(sum(rss_values)) if rss_values else None,
             "active_processes": float(len(rss_values)),
+            "expected_processes": len(pids),
+            "missing_processes": missing,
+            "identity_mismatches": identity_mismatches,
+            "sample_started_ns": started_ns,
+            "sample_finished_ns": finished_ns,
+            "read_span_ns": finished_ns - started_ns,
             "load1": load1,
-            "runnable_tasks": float(runnable),
+            "runnable_tasks": (float(runnable) if runnable is not None else None),
+            "cgroup_memory_current_bytes": memory.get("current_bytes"),
+            "cgroup_memory_source": memory.get("source"),
+            "cgroup_memory_source_identity": memory.get("source_identity"),
         })
 
     def _run(self) -> None:
@@ -157,35 +211,95 @@ class StageProcessSampler:
             self._sample()
             self._stop.wait(self.interval_seconds)
 
-    def finish(self) -> dict[str, float | int]:
+    def finish(self) -> dict[str, object]:
         self._stop.set()
-        self._thread.join()
+        if self._thread.ident is not None:
+            self._thread.join()
         self._sample()
-        samples = self._samples or [{
-            "aggregate_rss_kb": 0.0,
-            "active_processes": 0.0,
-            "load1": 0.0,
-            "runnable_tasks": 0.0,
-        }]
+        samples = self._samples
+        rss_values = [float(row["aggregate_rss_kb"]) for row in samples
+                      if row["aggregate_rss_kb"] is not None]
+        runnable_values = [
+            float(row["runnable_tasks"])
+            for row in samples if row["runnable_tasks"] is not None
+        ]
+        memory_values = [
+            int(row["cgroup_memory_current_bytes"])
+            for row in samples
+            if row["cgroup_memory_current_bytes"] is not None
+        ]
+        memory_sources = {
+            (row["cgroup_memory_source"],
+             tuple(row["cgroup_memory_source_identity"]))
+            for row in samples if row["cgroup_memory_source_identity"] is not None
+        }
+        memory_stable = bool(memory_values) and len(memory_sources) == 1 and \
+            len(memory_values) == len(samples)
+        complete = bool(samples) and all(
+            int(row["missing_processes"]) == 0 for row in samples
+        )
         return {
             "sampling_interval_ms": int(self.interval_seconds * 1000),
             "sample_count": len(samples),
-            "median_aggregate_rss_kb": statistics.median(
-                row["aggregate_rss_kb"] for row in samples
+            "median_aggregate_rss_kb": (
+                statistics.median(rss_values) if rss_values else None
             ),
-            "peak_aggregate_rss_kb": int(max(
-                row["aggregate_rss_kb"] for row in samples
-            )),
+            "sequential_peak_aggregate_rss_kb": (
+                int(max(rss_values)) if rss_values else None
+            ),
+            "synchronized_peak_aggregate_rss_kb": None,
+            "rss_measurement": "sequential-per-process-read",
+            "rss_sampling_complete": complete,
+            "rss_complete_sample_count": sum(
+                int(row["missing_processes"]) == 0 for row in samples
+            ),
+            "rss_max_missing_processes": max(
+                (int(row["missing_processes"]) for row in samples),
+                default=None,
+            ),
+            "rss_max_identity_mismatches": max(
+                (int(row["identity_mismatches"]) for row in samples), default=None
+            ),
+            "sampling_started_monotonic_ns": (
+                samples[0]["sample_started_ns"] if samples else None
+            ),
+            "sampling_finished_monotonic_ns": (
+                samples[-1]["sample_finished_ns"] if samples else None
+            ),
+            "rss_max_read_span_ns": max(
+                (int(row["read_span_ns"]) for row in samples), default=None
+            ),
             "max_active_processes": int(max(
-                row["active_processes"] for row in samples
-            )),
-            "median_run_queue_depth": statistics.median(
-                row["runnable_tasks"] for row in samples
+                float(row["active_processes"])
+                for row in samples
+            )) if samples else 0,
+            "median_run_queue_depth": (
+                statistics.median(runnable_values) if runnable_values else None
             ),
-            "max_run_queue_depth": int(max(
-                row["runnable_tasks"] for row in samples
-            )),
-            "median_load1": statistics.median(row["load1"] for row in samples),
+            "max_run_queue_depth": (
+                int(max(runnable_values)) if runnable_values else None
+            ),
+            "median_load1": (
+                statistics.median(
+                    float(row["load1"])
+                    for row in samples if row["load1"] is not None
+                ) if any(row["load1"] is not None for row in samples) else None
+            ),
+            "peak_cgroup_memory_current_bytes": (
+                max(memory_values) if memory_stable else None
+            ),
+            "kernel_memory_measurement": (
+                "cgroup-v2-memory.current-gauge" if memory_stable else None
+            ),
+            "kernel_memory_scope": "runner-cgroup-including-other-members" if memory_stable else None,
+            "kernel_memory_source_stable": memory_stable,
+            "kernel_memory_source_identity": (
+                list(next(iter(memory_sources))[1]) if memory_stable else None
+            ),
+            "kernel_memory_source": (
+                next((row["cgroup_memory_source"] for row in samples
+                      if row["cgroup_memory_source"]), None) if memory_stable else None
+            ),
         }
 
 
@@ -294,8 +408,9 @@ def sha256(path: Path) -> str:
 
 def public_key_fingerprint(path: Path) -> str:
     key = path.read_text(encoding="ascii").strip()
-    if len(key) != 40:
-        raise RuntimeError(f"invalid CURVE public key: {path}")
+    alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#"
+    if len(key) != 40 or any(char not in alphabet for char in key):
+        raise RuntimeError(f"invalid CURVE key encoding: {path}")
     return hashlib.sha256(key.encode("ascii")).hexdigest()
 
 
@@ -323,6 +438,7 @@ def validate_auth_files(role: str, paths: dict[str, Path]) -> None:
         raise RuntimeError(f"CURVE secret key must have mode 0600: {secret}")
     public_key_fingerprint(paths["initiator_public"])
     public_key_fingerprint(paths["responder_public"])
+    public_key_fingerprint(secret)
 
 
 def source_digest() -> str:
@@ -333,6 +449,19 @@ def source_digest() -> str:
         digest.update(path.read_bytes())
         digest.update(b"\0")
     return digest.hexdigest()
+
+
+def read_pedersen_generator(binary: Path, expected_binary_sha256: str) -> dict:
+    try:
+        result = subprocess.run([str(binary), "--pedersen-generator-sec1"], cwd=TPC_ROOT,
+                                capture_output=True, text=True, check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError, UnicodeError) as error:
+        raise RuntimeError("cannot probe the Pedersen generator in the measurement binary; rebuild it") from error
+    if result.stdout.splitlines() != [PEDERSEN_RFC9380_SEC1]:
+        raise RuntimeError("the measurement binary does not load the RFC 9380 Pedersen point")
+    if sha256(binary) != expected_binary_sha256:
+        raise RuntimeError("the measurement binary changed during the Pedersen generator probe")
+    return {"sec1_uncompressed_hex": PEDERSEN_RFC9380_SEC1, "binary_sha256": expected_binary_sha256}
 
 
 def verify_upstream() -> dict[str, object]:
@@ -633,7 +762,7 @@ def cpu_snapshot() -> tuple[int, int, int]:
     return total, idle, steal
 
 
-def cgroup_cpu_stat_path() -> Path:
+def cgroup_v2_location() -> tuple[Path, Path]:
     memberships = [line.split(":", 2)[2] for line in
                    Path("/proc/self/cgroup").read_text(encoding="ascii").splitlines()
                    if line.startswith("0::")]
@@ -645,7 +774,7 @@ def cgroup_cpu_stat_path() -> Path:
     candidates = []
     for line in Path("/proc/self/mountinfo").read_text(encoding="ascii").splitlines():
         before, separator, after = line.partition(" - ")
-        if not separator or after.split()[0] != "cgroup2":
+        if not separator or not after.startswith("cgroup2 "):
             continue
         fields = before.split()
         if len(fields) < 6:
@@ -656,10 +785,87 @@ def cgroup_cpu_stat_path() -> Path:
             continue
         root = Path(fields[3])
         if member.is_relative_to(root):
-            candidates.append(Path(fields[4]) / member.relative_to(root) / "cpu.stat")
+            mount = Path(fields[4])
+            candidates.append((mount / member.relative_to(root), mount))
     if len(candidates) != 1:
         raise ValueError("no unique visible cgroup-v2 mount")
     return candidates[0]
+
+
+def cgroup_cpu_stat_path() -> Path:
+    return cgroup_v2_location()[0] / "cpu.stat"
+
+
+def cgroup_pids_headroom() -> dict:
+    """Minimum observed headroom over visible finite cgroup-v2 PID limits."""
+    try:
+        current, mount = cgroup_v2_location()
+    except (OSError, ValueError):
+        return {"finite_limits": [], "available_tasks": None}
+    limits = []
+    while True:
+        try:
+            raw = (current / "pids.max").read_text(encoding="ascii").strip()
+            if raw != "max":
+                cap = int(raw)
+                used = int((current / "pids.current").read_text(encoding="ascii"))
+                if cap >= 0 and used >= 0:
+                    limits.append({"cgroup": str(current), "limit": cap, "current": used})
+        except (OSError, ValueError):
+            pass
+        if current == mount:
+            break
+        current = current.parent
+    free = min((max(0, entry["limit"] - entry["current"]) for entry in limits), default=None)
+    return {"finite_limits": limits, "available_tasks": free}
+
+
+def campaign_capacity(role: str, pairs: int, workers: int, profiling: str) -> dict:
+    # In addition to the runner (already counted by the kernel): one sampler,
+    # the native processes, ZeroMQ's reaper/IO threads and the gateway ZAP thread.
+    tasks_per_process = 3 + (profiling == "syscall")
+    native_processes = pairs if role == "client" else workers + 1
+    tasks = native_processes * tasks_per_process + 1 + (role == "server")
+    soft_files = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+    minimum_files = 2 * pairs + 256
+    pids = cgroup_pids_headroom()
+    return {
+        "minimum_soft_nofile": minimum_files,
+        "soft_nofile": soft_files,
+        "nofile_budget_sufficient": soft_files == resource.RLIM_INFINITY or soft_files >= minimum_files,
+        "estimated_additional_peak_tasks": tasks,
+        "cgroup_v2_pids": pids,
+        "estimated_pid_budget_sufficient": (
+            None if pids["available_tasks"] is None else pids["available_tasks"] >= tasks
+        ),
+    }
+
+
+def cgroup_memory_current_path() -> Path:
+    """Return memory.current beside the validated cgroup-v2 cpu.stat path."""
+    return cgroup_cpu_stat_path().with_name("memory.current")
+
+
+def cgroup_memory_snapshot() -> dict[str, object]:
+    """Read a cgroup-v2 current-memory gauge, if delegated by the host."""
+    try:
+        path = cgroup_memory_current_path()
+        metadata = path.stat()
+        raw = path.read_text(encoding="ascii").strip()
+        value = int(raw)
+        if value < 0:
+            raise ValueError("negative cgroup memory gauge")
+    except (OSError, ValueError):
+        return {
+            "current_bytes": None,
+            "source": None,
+            "source_identity": None,
+        }
+    return {
+        "current_bytes": value,
+        "source": str(path),
+        "source_identity": [metadata.st_dev, metadata.st_ino],
+    }
 
 
 def cgroup_cpu_snapshot() -> dict[str, object]:
@@ -1077,6 +1283,84 @@ def gateway_completion_dir(campaign: str, stage_index: int) -> Path:
     return ROOT / "results" / "completion-journal" / token
 
 
+def worker_phase_journal_root() -> Path:
+    return Path(os.environ.get(
+        "OASIS_PHASE_JOURNAL_ROOT",
+        str(Path.home() / ".local" / "state" / "oasis" / "phase-journal")))
+
+
+def phase_record_count(stage: Stage) -> int:
+    # Every successful parent stores its deadline and one record per frame.
+    # Aggregate verification also stores the two salts in a single record.
+    if stage.mode in PER_ITEM_FRAME_MODES:
+        per_parent = 5 * stage.items + 2
+    else:
+        per_parent = 9 if stage.mode.endswith("-batch-verification") else 7
+    return stage.concurrent_pairs * per_parent
+
+
+def phase_journal_capacity(stages: list[Stage]) -> dict:
+    root = worker_phase_journal_root().absolute()
+    # A fresh deployment need not have created its journal root yet.
+    measured_at = root
+    available_inodes = available_bytes = None
+    while True:
+        try:
+            fs = os.statvfs(measured_at)
+            if fs.f_files > 0:
+                available_inodes = fs.f_favail
+            available_bytes = fs.f_bavail * fs.f_frsize
+            break
+        except FileNotFoundError:
+            if measured_at == measured_at.parent:
+                break
+            measured_at = measured_at.parent
+        except OSError:
+            break
+    counts = [phase_record_count(stage) for stage in stages]
+    peak = max(counts)
+    entire = sum(counts)
+    return {
+        "journal_root": str(root),
+        "filesystem_sample_path": str(measured_at) if available_bytes is not None else None,
+        "free_inodes_observed": available_inodes,
+        "free_bytes_observed": available_bytes,
+        "max_stage_phase_records": peak,
+        "phase_records_if_all_stages_retained": entire,
+        "inodes_fit_one_stage_records": None if available_inodes is None else available_inodes >= peak,
+        "inodes_fit_all_stage_records": None if available_inodes is None else available_inodes >= entire,
+    }
+
+
+def worker_phase_journal_path(campaign: str, stage_index: int,
+                              worker_index: int) -> Path:
+    token = hashlib.sha256(
+        f"phase|{campaign}|{stage_index}|worker|{worker_index}|{os.getuid()}".encode("ascii")
+    ).hexdigest()[:20]
+    return worker_phase_journal_root() / token
+
+
+def worker_phase_journal_dir(campaign: str, stage_index: int,
+                             worker_index: int) -> Path:
+    path = worker_phase_journal_path(campaign, stage_index, worker_index)
+    fd = private_directory(path, create=True)
+    os.close(fd)
+    if (path / ".retired").exists() or (path / ".retired").is_symlink():
+        raise RuntimeError(f"retired phase journal namespace: {path}; use a new campaign ID")
+    return path
+
+
+def cleanup_worker_phase_journals(campaign: str, stage_index: int,
+                                  worker_count: int) -> list[dict[str, object]]:
+    reports = []
+    for worker_index in range(worker_count):
+        path = worker_phase_journal_path(campaign, stage_index, worker_index)
+        if not path.exists() and not path.is_symlink():
+            continue
+        reports.append(prune_directory(path, mark_completed=True))
+    return reports
+
+
 def write_gateway_manifest(path: Path, campaign: str, stage: Stage) -> None:
     rows = ["# pair_id execution_id context_arc_index context_seed_hex"]
     rows.extend(
@@ -1121,14 +1405,18 @@ def gateway_command(
 
 
 def pool_worker_command(
-    args: argparse.Namespace, stage: Stage, worker_index: int, backend: str,
+    args: argparse.Namespace, stage: Stage, stage_index: int,
+    worker_index: int, backend: str,
 ) -> list[str]:
     command = command_for(
         "server", stage, worker_index, args.campaign_id, args.host, args.bind,
         args.base_port, args.io_timeout_ms, args.auth_paths,
         args.profiling_mode, backend,
     )
-    command.extend(("--pool-worker-index", str(worker_index)))
+    command.extend(("--pool-worker-index", str(worker_index),
+                    "--phase-journal",
+                    str(worker_phase_journal_dir(args.campaign_id, stage_index,
+                                                 worker_index))))
     return command
 
 
@@ -1189,16 +1477,19 @@ def parse_gateway_result(stdout: str) -> dict[str, int | str]:
 
 
 def validate_native_row(row: dict[str, object], stage: Stage, role: str) -> None:
-    expected_frames = (
-        5 * stage.items + 1
-        if stage.mode == "reference-itemwise"
-        else 7 if stage.mode.endswith("-batch-verification") else 6
-    )
+    if stage.mode in PER_ITEM_FRAME_MODES:
+        expected_frames = 5 * stage.items + 1
+    elif stage.mode.endswith("-batch-verification"):
+        expected_frames = 7
+    else:
+        expected_frames = 6
     actual_frames = int(row["sent_frames"]) + int(row["received_frames"])
-    if actual_frames != expected_frames:
+    # Completion retries are legitimate extra transport frames; an undercount
+    # still indicates a broken stage or truncated native result.
+    if actual_frames < expected_frames:
         raise RuntimeError(
-            f"{role} logical-frame mismatch for {stage.mode}: "
-            f"{actual_frames} != {expected_frames}"
+            f"{role} transport frame undercount for {stage.mode}: "
+            f"{actual_frames} < {expected_frames}"
         )
     if stage.mode.endswith("-batch-verification"):
         required = (
@@ -1217,6 +1508,27 @@ def validate_native_row(row: dict[str, object], stage: Stage, role: str) -> None
                 )
 
 
+def collect_client_row(args: argparse.Namespace, stage: Stage, pair_id: int,
+                       spawn_offset_ns: int, stdout: str,
+                       profile_path: Path | None) -> dict:
+    row = {
+        "pair_id": pair_id,
+        "execution_id": execution_id(args.campaign_id, stage, pair_id),
+        "host_context_seed": context_seed(args.campaign_id, stage, pair_id),
+        "spawn_offset_ns": spawn_offset_ns,
+        **parse_fields(stdout, "client", args.profiling_mode),
+    }
+    validate_native_row(row, stage, "client")
+    if profile_path is not None:
+        row.update(parse_strace_summary(profile_path))
+    return row
+
+
+def client_outcome_latencies(rows: list[dict]) -> list[dict]:
+    return [{"pair_id": row["pair_id"], "wall_ns": row["wall_ns"]}
+            for row in sorted(rows, key=lambda row: row["pair_id"])]
+
+
 def run_client_stage(
     args: argparse.Namespace, stage: Stage, stage_index: int
 ) -> tuple[list[dict[str, int]], dict[str, float | int]]:
@@ -1224,6 +1536,7 @@ def run_client_stage(
     sampler = StageProcessSampler(args.profile_sample_interval_ms)
     sampler.start()
     started = time.monotonic_ns()
+    rows = []
     try:
         for pair_id in range(stage.concurrent_pairs):
             command = command_for(
@@ -1259,34 +1572,94 @@ def run_client_stage(
             processes.append((
                 pair_id, time.monotonic_ns() - started, process, profile_path
             ))
-        rows = []
         for pair_id, spawn_offset_ns, process, profile_path in processes:
             stdout, stderr = process.communicate(timeout=args.process_timeout_seconds)
             if process.returncode != 0:
                 raise RuntimeError(
                     f"client pair={pair_id} rc={process.returncode}: {stderr.strip()}"
                 )
-            row = {
-                "pair_id": pair_id,
-                "execution_id": execution_id(args.campaign_id, stage, pair_id),
-                "host_context_seed": context_seed(
-                    args.campaign_id, stage, pair_id
-                ),
-                "spawn_offset_ns": spawn_offset_ns,
-                **parse_fields(stdout, "client", args.profiling_mode),
-            }
-            validate_native_row(row, stage, "client")
-            if profile_path is not None:
-                row.update(parse_strace_summary(profile_path))
-            rows.append(row)
+            rows.append(collect_client_row(args, stage, pair_id, spawn_offset_ns,
+                                           stdout, profile_path))
         return rows, sampler.finish()
-    except Exception:
+    except Exception as error:
+        if getattr(args, "record_outcomes", False):
+            # A runner timeout is not itself a child process verdict. Check
+            # every observed exit before terminating processes still running.
+            observed = [(*entry, entry[2].poll()) for entry in processes]
+            verified = {row["pair_id"] for row in rows}
+            failed_pairs = sum(code not in (None, 0) for *_, code in observed)
+            for pair_id, offset, process, profile, code in observed:
+                if code != 0 or pair_id in verified:
+                    continue
+                try:
+                    stdout, _ = process.communicate(timeout=1)
+                    rows.append(collect_client_row(args, stage, pair_id, offset, stdout, profile))
+                except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+                    # A zero exit without validated measurement output remains unconfirmed.
+                    continue
+            args.client_stage_failure = {
+                "attempted_pairs": len(processes),
+                "completed_pairs": len(rows),
+                "failed_pairs": failed_pairs,
+                "unconfirmed_pairs": len(processes) - len(rows) - failed_pairs,
+                "completed_pair_latencies": client_outcome_latencies(rows),
+                "verifier_fallbacks": sum(row["verifier_fallbacks"] for row in rows),
+                "failure_kind": type(error).__name__,
+            }
         for _, _, process, _ in processes:
             if process.poll() is None:
                 process.kill()
             process.communicate()
         sampler.finish()
         raise
+
+
+def persist_stage_outcome(
+    args: argparse.Namespace, stage: Stage, stage_index: int, counts: dict
+) -> None:
+    record = {
+        "schedule_position": stage_index,
+        "participants": stage.participants,
+        "items_per_arc": stage.items,
+        "planned_pairs": stage.concurrent_pairs,
+        "mode": stage.mode,
+        "trial": stage.trial,
+        "warmup": stage.warmup,
+        **counts,
+    }
+    args.stage_outcomes.append(record)
+    destination = args.output.with_suffix(".outcomes.json")
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=destination.parent, delete=False
+    ) as temporary:
+        temp_path = Path(temporary.name)
+        try:
+            json.dump({
+                "schema": "oasis-stage-outcomes-v2",
+                "campaign_id": args.campaign_id,
+                "route": args.route,
+                "role": args.role,
+                "planned_stages": args.planned_stages,
+                "schedule_sha256": args.schedule_sha256,
+                "measurement_plan": {
+                    "participants": args.participant_values,
+                    "concurrent_pairs": args.concurrent_pair_values,
+                    "modes": args.mode_values,
+                    "trials": args.trials,
+                    "warmup": args.warmup,
+                },
+                "service_port": args.base_port,
+                "profiling_mode": args.profiling_mode,
+                "protocol_source_sha256": args.environment["protocol_source_sha256"],
+                "binary_sha256": args.environment["binary_sha256"],
+                "campaign_runner_sha256": args.outcome_runner_sha256,
+                "stages": args.stage_outcomes,
+            }, temporary, indent=2)
+            temporary.write("\n")
+            temporary.close()
+            temp_path.replace(destination)
+        finally:
+            temp_path.unlink(missing_ok=True)
 
 
 def run_server_pool_stage(
@@ -1324,7 +1697,7 @@ def run_server_pool_stage(
         sampler.add(gateway_process.pid)
         for worker_index in range(workers):
             command = pool_worker_command(
-                args, stage, worker_index, backend
+                args, stage, stage_index, worker_index, backend
             )
             command, profile_path = apply_profiler(
                 args, command, "worker", stage_index, worker_index
@@ -1432,10 +1805,12 @@ def run_server_pool_stage(
             raise RuntimeError("worker pool dropped or rejected a session")
         if int(gateway_row["completion_records_written"]) != stage.concurrent_pairs:
             raise RuntimeError("gateway did not durably record every completion")
-        if any(int(gateway_row[field]) != 0 for field in (
-            "completion_replay_requests", "completion_replays",
-            "test_dropped_done_frames",
-        )):
+        if int(gateway_row["test_dropped_done_frames"]) or (
+            not getattr(args, "record_outcomes", False) and
+            any(int(gateway_row[field]) != 0 for field in (
+                "completion_replay_requests", "completion_replays",
+            ))
+        ):
             raise RuntimeError("unexpected completion recovery on primary timing path")
         if gateway_profile_path is not None:
             gateway_row.update(parse_strace_summary(gateway_profile_path))
@@ -1459,6 +1834,15 @@ def run_server_pool_stage(
             "sum_worker_peak_rss_kb": sum(
                 int(row["max_rss_kb"]) for row in worker_profiles
             ),
+        }
+        cleanup = cleanup_worker_phase_journals(
+            args.campaign_id, stage_index, workers
+        )
+        profile["phase_journal_cleanup"] = {
+            "completed_stage_only": True,
+            "prune_only_after_all_records_expire": True,
+            "namespace_tombstone_retained": True,
+            "worker_reports": cleanup,
         }
         return [rows_by_pair[index] for index in sorted(rows_by_pair)], profile
     except Exception:
@@ -1758,6 +2142,8 @@ def write_report(
             "context_encoding": "OASIS-CONTEXT-v1",
             "context_epoch": 1,
             "context_expiry": 3600,
+            "worker_phase_journal_policy": "cached-replies-no-persisted-nonce-scalars",
+            "gateway_completion_expiry": "immutable-worker-parent-deadline",
             "profile_output_dir": (
                 str(args.profile_output_dir) if args.profile_output_dir else None
             ),
@@ -1792,7 +2178,7 @@ def main() -> int:
     parser.add_argument("--modes", default=",".join(DEFAULT_MODES))
     parser.add_argument("--trials", type=int, default=30)
     parser.add_argument("--warmup", type=int, default=5)
-    parser.add_argument("--base-port", type=int, default=9000)
+    parser.add_argument("--base-port", type=int, default=9300)
     parser.add_argument("--io-timeout-ms", type=int, default=900000)
     parser.add_argument("--completion-ack-timeout-ms", type=int, default=5000)
     parser.add_argument("--completion-retries", type=int, default=3)
@@ -1826,6 +2212,10 @@ def main() -> int:
         help="required output directory for per-process syscall summaries",
     )
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--record-outcomes", action="store_true",
+                        help="save successful and failed stage outcomes beside the timing JSON")
+    parser.add_argument("--record-pedersen-generator", action="store_true",
+                        help="check and record the Pedersen point of this binary before timing")
     parser.add_argument(
         "--auth-dir",
         type=Path,
@@ -1835,6 +2225,11 @@ def main() -> int:
         "--dry-run",
         action="store_true",
         help="validate the campaign and print its stage/port allocation",
+    )
+    parser.add_argument(
+        "--validate-auth",
+        action="store_true",
+        help="also check role-specific CURVE files during a dry run",
     )
     parser.add_argument(
         "--skip-build",
@@ -1858,11 +2253,13 @@ def main() -> int:
         parser.error("concurrent-pairs must be a comma-separated list of integers")
     if not args.mode_values:
         parser.error("modes must contain at least one configuration")
-    unknown = sorted(set(args.mode_values) - set(DEFAULT_MODES))
+    unknown = sorted(set(args.mode_values) - set(SUPPORTED_MODES))
     if unknown:
         parser.error(f"unsupported modes: {', '.join(unknown)}")
     if not args.participant_values or min(args.participant_values) < 3:
         parser.error("participants must contain integers >= 3 for a ParaSwap cycle")
+    if OVERLAPPED_MODE in args.mode_values and max(args.participant_values) > 64:
+        parser.error("overlapped-independent-itemwise supports n <= 64 (k <= 127)")
     if len(args.participant_values) != len(set(args.participant_values)):
         parser.error("participants must not contain duplicates")
     if len(args.mode_values) != len(set(args.mode_values)):
@@ -1876,8 +2273,16 @@ def main() -> int:
         parser.error("concurrent-pairs must contain unique integers in [1, 4096]")
     if args.trials <= 0 or args.warmup < 0:
         parser.error("trials must be positive and warmup non-negative")
-    if not args.route.strip() or not args.campaign_id.strip():
-        parser.error("route and campaign-id must be non-empty")
+    if not SAFE_IDENTIFIER.fullmatch(args.route):
+        parser.error(
+            "route must be 1-128 letters, digits, dots, underscores or hyphens, "
+            "starting with a letter or digit"
+        )
+    if not SAFE_IDENTIFIER.fullmatch(args.campaign_id):
+        parser.error(
+            "campaign-id must be 1-128 letters, digits, dots, underscores or "
+            "hyphens, starting with a letter or digit"
+        )
     if args.io_timeout_ms <= 0 or args.process_timeout_seconds <= 0:
         parser.error("I/O and process timeouts must be positive")
     if args.completion_ack_timeout_ms <= 0:
@@ -1915,17 +2320,40 @@ def main() -> int:
         args.campaign_id, args.route, stages
     )
     maximum_pairs = max(stage.concurrent_pairs for stage in stages)
-    required_nofile = 2 * maximum_pairs + 256
-    soft_nofile = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
-    if not args.dry_run and soft_nofile < required_nofile:
+    max_workers = min(args.worker_count or max(1, os.cpu_count() or 1), maximum_pairs)
+    capacity = campaign_capacity(args.role, maximum_pairs, max_workers, args.profiling_mode)
+    if not args.dry_run and not capacity["nofile_budget_sufficient"]:
         parser.error(
-            f"soft nofile={soft_nofile} is below required {required_nofile}; "
+            f"soft nofile={capacity['soft_nofile']} is below required {capacity['minimum_soft_nofile']}; "
             "raise ulimit before this campaign"
         )
+    if not args.dry_run and capacity["estimated_pid_budget_sufficient"] is False:
+        parser.error(
+            f"visible cgroup PID headroom {capacity['cgroup_v2_pids']['available_tasks']} is below "
+            f"the estimated additional peak of {capacity['estimated_additional_peak_tasks']} tasks; "
+            "use a benchmark scope with sufficient task capacity"
+        )
+    journal_storage = phase_journal_capacity(stages) if args.role == "server" else None
+    if not args.dry_run and journal_storage is not None:
+        if journal_storage["inodes_fit_one_stage_records"] is False:
+            parser.error(
+                f"phase journal filesystem has {journal_storage['free_inodes_observed']} free inodes, "
+                f"below the largest stage's {journal_storage['max_stage_phase_records']} record files"
+            )
+        if journal_storage["inodes_fit_all_stage_records"] is False:
+            print("warning: phase journal filesystem may run out of inodes if all stage records "
+                  "are retained; check expiry-aware pruning and storage before the campaign", file=sys.stderr)
     if args.base_port < 1024 or args.base_port > 65535:
         parser.error(
             "service port must be in [1024, 65535]"
         )
+    if args.validate_auth:
+        if args.auth_dir is None:
+            parser.error("--auth-dir is required for CURVE credential validation")
+        try:
+            validate_auth_files(args.role, auth_paths(args.auth_dir.resolve()))
+        except (RuntimeError, OSError, UnicodeError) as error:
+            parser.error(str(error))
     if args.dry_run:
         print(json.dumps({
             "role": args.role,
@@ -1936,6 +2364,7 @@ def main() -> int:
             "modes": args.mode_values,
             "measured_trials": args.trials,
             "warmup_trials": args.warmup,
+            "pedersen_generator_probe": args.record_pedersen_generator,
             "stage_count": len(stages),
             "service_port": args.base_port,
             "public_listener_count": 1,
@@ -1943,22 +2372,31 @@ def main() -> int:
                 "one connection per participant-pair session to one shared port"
             ),
             "maximum_parallel_pairs": maximum_pairs,
-            "worker_pool_size": (
-                min(
-                    args.worker_count or max(1, os.cpu_count() or 1),
-                    maximum_pairs,
-                )
-            ),
+            "worker_pool_size": max_workers,
             "maximum_queue_depth": args.max_queue or maximum_pairs,
-            "server_process_upper_bound": (
-                min(
-                    args.worker_count or max(1, os.cpu_count() or 1),
-                    maximum_pairs,
-                ) + 1
-            ),
-            "minimum_soft_nofile": required_nofile,
+            "server_process_upper_bound": max_workers + 1,
+            "minimum_soft_nofile": capacity["minimum_soft_nofile"],
+            "capacity_preflight": capacity,
+            "phase_journal_storage_preflight": journal_storage,
         }, indent=2))
         return 0
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    output_lock_path = Path(str(args.output) + ".lock")
+    try:
+        args.output_lock = output_lock_path.open("a+")
+        fcntl.flock(args.output_lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (OSError, BlockingIOError) as error:
+        parser.error(f"output is already being generated: {args.output} ({error})")
+    if args.output.exists() or args.output.is_symlink():
+        parser.error(
+            f"output already exists; choose a new campaign ID or output path: {args.output}"
+        )
+    if args.record_outcomes:
+        outcomes_path = args.output.with_suffix(".outcomes.json")
+        if outcomes_path.exists() or outcomes_path.is_symlink():
+            parser.error(f"outcome evidence already exists: {outcomes_path}")
+        args.stage_outcomes = []
+        args.planned_stages = len(stages)
     if args.auth_dir is None:
         parser.error("--auth-dir is required for authenticated TCP execution")
     args.auth_paths = auth_paths(args.auth_dir.resolve())
@@ -1981,6 +2419,16 @@ def main() -> int:
     if not required_binary.is_file() or (args.role == "server" and not GATEWAY.is_file()):
         parser.error("native Pre-swap binaries are missing; run make native-build")
     args.environment = collect_environment(args, required_binary)
+    args.environment["capacity_preflight"] = capacity
+    args.environment["phase_journal_storage_preflight"] = journal_storage
+    if args.record_pedersen_generator:
+        try:
+            args.environment["pedersen_generator_probe"] = read_pedersen_generator(
+                required_binary, args.environment["binary_sha256"])
+        except RuntimeError as error:
+            parser.error(str(error))
+    if args.record_outcomes:
+        args.outcome_runner_sha256 = sha256(Path(__file__).resolve())
     for stage_index, stage in enumerate(stages):
         if args.role == "client" and args.client_stage_delay_ms > 0:
             time.sleep(args.client_stage_delay_ms / 1000.0)
@@ -1990,11 +2438,31 @@ def main() -> int:
         before_cgroup_cpu = cgroup_cpu_snapshot()
         stage_started_utc = utc_now()
         started = time.monotonic_ns()
-        rows, process_profile = (
-            run_client_stage(args, stage, stage_index)
-            if args.role == "client"
-            else run_server_pool_stage(args, stage, stage_index)
-        )
+        try:
+            rows, process_profile = (
+                run_client_stage(args, stage, stage_index)
+                if args.role == "client"
+                else run_server_pool_stage(args, stage, stage_index)
+            )
+        except Exception as error:
+            if args.record_outcomes:
+                # Without valid server metrics, client-side outcomes are the
+                # authoritative denominator. Do not infer server counts.
+                counts = getattr(args, "client_stage_failure", {
+                    "attempted_pairs": None, "completed_pairs": None,
+                    "failed_pairs": None, "unconfirmed_pairs": None,
+                    "failure_kind": type(error).__name__,
+                })
+                try:
+                    key = "tcp_retransmitted_segments"
+                    retransmitted = tcp_snapshot()[key] - before_tcp[key]
+                except (OSError, RuntimeError, ValueError):
+                    retransmitted = -1
+                persist_stage_outcome(args, stage, stage_index, {
+                    **counts, "status": "aborted",
+                    "tcp_retransmitted_segments": retransmitted if retransmitted >= 0 else None,
+                })
+            raise
         stage_wall_ns = time.monotonic_ns() - started
         stage_finished_utc = utc_now()
         host_profile = stage_host_delta(args.network_interface, {
@@ -2005,6 +2473,19 @@ def main() -> int:
             "cpu_steal": before_cpu_steal,
             "cgroup_cpu": before_cgroup_cpu,
         })
+        if args.record_outcomes:
+            gateway = process_profile.get("gateway", {})
+            persist_stage_outcome(args, stage, stage_index, {
+                "status": "completed", "attempted_pairs": len(rows),
+                "completed_pairs": len(rows), "failed_pairs": 0,
+                "unconfirmed_pairs": 0,
+                "completed_pair_latencies": (
+                    client_outcome_latencies(rows) if args.role == "client" else None
+                ),
+                "completion_replay_requests": gateway.get("completion_replay_requests"),
+                "verifier_fallbacks": sum(row["verifier_fallbacks"] for row in rows),
+                "tcp_retransmitted_segments": host_profile.get("tcp_retransmitted_segments"),
+            })
         if not stage.warmup:
             aggregate = (
                 summarize_client(rows)
@@ -2042,9 +2523,37 @@ def main() -> int:
                     int(gateway["system_cpu_ns"])
                     + int(worker_pool["sum_system_cpu_ns"])
                 )
-                aggregate["sum_process_peak_rss_kb"] = int(
-                    process_profile["peak_aggregate_rss_kb"]
+                aggregate["sum_process_peak_rss_kb"] = (
+                    int(gateway["max_rss_kb"])
+                    + int(worker_pool["sum_worker_peak_rss_kb"])
                 )
+                aggregate.update({
+                    "synchronized_peak_aggregate_rss_kb": process_profile.get(
+                        "synchronized_peak_aggregate_rss_kb"
+                    ),
+                    "sequential_peak_aggregate_rss_kb": process_profile.get(
+                        "sequential_peak_aggregate_rss_kb"
+                    ),
+                    "rss_measurement": process_profile.get("rss_measurement"),
+                    "rss_sampling_complete": process_profile.get(
+                        "rss_sampling_complete"
+                    ),
+                    "rss_max_missing_processes": process_profile.get(
+                        "rss_max_missing_processes"
+                    ),
+                    "rss_max_read_span_ns": process_profile.get(
+                        "rss_max_read_span_ns"
+                    ),
+                    "peak_cgroup_memory_current_bytes": process_profile.get(
+                        "peak_cgroup_memory_current_bytes"
+                    ),
+                    "kernel_memory_measurement": process_profile.get(
+                        "kernel_memory_measurement"
+                    ),
+                    "kernel_memory_scope": process_profile.get(
+                        "kernel_memory_scope"
+                    ),
+                })
                 if "total_syscalls" in gateway:
                     aggregate["total_syscalls"] = int(
                         aggregate.get("total_syscalls", 0)
@@ -2060,10 +2569,38 @@ def main() -> int:
                         aggregate["total_syscall_errors"] = int(
                             aggregate.get("total_syscall_errors", 0)
                         ) + int(worker["total_syscall_errors"])
+            if args.role == "client":
+                aggregate.update({
+                    "synchronized_peak_aggregate_rss_kb": process_profile.get(
+                        "synchronized_peak_aggregate_rss_kb"
+                    ),
+                    "sequential_peak_aggregate_rss_kb": process_profile.get(
+                        "sequential_peak_aggregate_rss_kb"
+                    ),
+                    "rss_measurement": process_profile.get("rss_measurement"),
+                    "rss_sampling_complete": process_profile.get(
+                        "rss_sampling_complete"
+                    ),
+                    "rss_max_missing_processes": process_profile.get(
+                        "rss_max_missing_processes"
+                    ),
+                    "rss_max_read_span_ns": process_profile.get(
+                        "rss_max_read_span_ns"
+                    ),
+                    "peak_cgroup_memory_current_bytes": process_profile.get(
+                        "peak_cgroup_memory_current_bytes"
+                    ),
+                    "kernel_memory_measurement": process_profile.get(
+                        "kernel_memory_measurement"
+                    ),
+                    "kernel_memory_scope": process_profile.get(
+                        "kernel_memory_scope"
+                    ),
+                })
             total_items = stage.items * stage.concurrent_pairs
             application_frames = (
                 stage.concurrent_pairs * (5 * stage.items + 1)
-                if stage.mode == "reference-itemwise"
+                if stage.mode in PER_ITEM_FRAME_MODES
                 else stage.concurrent_pairs * (
                     7 if stage.mode.endswith("-batch-verification") else 6
                 )
@@ -2106,6 +2643,11 @@ def main() -> int:
                         else total_items
                     ),
                     "application_frames": application_frames,
+                    "transport_frame_overhead": (
+                        int(aggregate["sent_frames"])
+                        + int(aggregate["received_frames"])
+                        - application_frames
+                    ),
                     "items_per_second": (
                         total_items * 1_000_000_000.0 / stage_wall_ns
                     ),

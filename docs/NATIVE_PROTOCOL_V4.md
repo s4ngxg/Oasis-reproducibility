@@ -78,9 +78,11 @@ causal phase.
 
 Before a gateway forwards `DONE`, it validates the complete frame and commits it
 to a mode-0700 completion journal with write, file `fsync`, atomic link, and
-directory `fsync`. The record key is `(pair ID, execution ID, parent SID)`, and
-the stored completion digest must match exactly. Re-storing the same record is
-idempotent; a conflicting record is rejected. After persistence succeeds, the
+directory `fsync`. The record key is `(pair ID, execution ID, parent SID)`.
+The worker appends the absolute parent deadline to the internal IPC frame as
+an unsigned big-endian 64-bit timestamp. The gateway stores this deadline
+with the receipt and strips it before forwarding the public frame.
+Re-storing the receipt requires identical bytes and deadline. After persistence succeeds, the
 gateway returns an internal acknowledgement bound to the same pair, execution,
 SID, and completion digest. A pool worker does not mark the session complete or
 return to the idle set until it validates that acknowledgement. The
@@ -91,7 +93,9 @@ If the initiator does not receive `DONE` before its acknowledgement timeout, it
 retries with `COMPLETION_QUERY(parentSID, completionDigest)` on the authenticated
 pair connection. The gateway accepts a query only from the route's authorized
 CURVE identity and only for the configured pair/execution/SID tuple. It then
-loads and validates the durable record before replaying the original `DONE`.
+loads and validates the durable record and original deadline before replaying
+the original `DONE`. Queries at or after expiry and legacy records without
+a deadline are rejected.
 The client exports only after receiving a matching replay. This supports a
 gateway restart when the same completion directory and campaign route manifest
 are supplied; it does not promise simultaneous endpoint output or guaranteed
@@ -128,11 +132,12 @@ seven. The persistent independent-item reference pipelines `k` INIT frames,
 then receives one parent DONE: `5k+1` logical frames. A logical frame is not a
 TCP segment, TLS record, socket write, or WAN round trip.
 
-Synthetic public adaptor statements and the secondary Pedersen generator use
-the artifact-defined SHA-256 try-and-increment map over secp256k1 with distinct
-domain tags. The variable-time map handles only public benchmark inputs. Its
-canonical output is covered by the joint-transcript KAT and is independent of
-RELIC's configured `ec_map` implementation.
+Synthetic public adaptor statements use the artifact-defined SHA-256
+try-and-increment map over secp256k1 with distinct domain tags. The variable-
+time map handles only public benchmark inputs. The secondary Pedersen generator
+is a pinned compressed secp256k1 point with a byte-level KAT; it is not derived
+at runtime. Both constructions are independent of RELIC's configured
+`ec_map` implementation.
 
 ## Joint pre-signature
 

@@ -28,6 +28,7 @@ if command -v apt-get >/dev/null 2>&1; then
   PACKAGES=(
     build-essential ca-certificates cmake git libgmp-dev libpari-dev
     libssl-dev libzmq3-dev openssl pkg-config python3 python3-matplotlib
+    python3-pycryptodome
     python3-scipy strace tcpdump tshark
   )
   MISSING=()

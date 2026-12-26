@@ -42,6 +42,68 @@ class SourcePackageTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("outside the repository", result.stderr)
 
+    def test_manifest_updater_matches_packaged_file_set(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            manifest = Path(temporary) / "SOURCE_SHA256SUMS.txt"
+            subprocess.run(
+                ["bash", "scripts/update_source_manifest.sh", str(manifest)],
+                cwd=ROOT, check=True, capture_output=True, text=True,
+                env={**os.environ, "SOURCE_DATE_EPOCH": "0"},
+            )
+            self.assertGreater(len(manifest.read_text(encoding="ascii").splitlines()), 0)
+            checked = subprocess.run(
+                ["sha256sum", "-c", str(manifest)],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            self.assertFalse(any(line.endswith("  ./SOURCE_SHA256SUMS.txt")
+                                 for line in manifest.read_text().splitlines()))
+
+    def test_stale_manifest_fails_closed_before_archive_is_published(self):
+        target = ROOT / "README.md"
+        original = target.read_bytes()
+        try:
+            target.write_bytes(original + b"\nmanifest regression fixture\n")
+            with tempfile.TemporaryDirectory() as temporary:
+                archive = Path(temporary) / "stale-source.tar.gz"
+                result = subprocess.run(
+                    ["bash", "scripts/package_source_release.sh", str(archive)],
+                    cwd=ROOT, capture_output=True, text=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("source manifest mismatch", result.stderr)
+                self.assertFalse(archive.exists())
+        finally:
+            target.write_bytes(original)
+
+    def test_unlisted_source_is_rejected(self):
+        target = ROOT / "tests" / "unlisted-package-fixture.txt"
+        self.assertFalse(target.exists())
+        try:
+            target.write_text("unlisted source fixture\n", encoding="ascii")
+            with tempfile.TemporaryDirectory() as temporary:
+                archive = Path(temporary) / "unlisted-source.tar.gz"
+                result = subprocess.run(
+                    ["bash", "scripts/package_source_release.sh", str(archive)],
+                    cwd=ROOT, capture_output=True, text=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("unlisted-package-fixture.txt", result.stderr)
+                self.assertFalse(archive.exists())
+        finally:
+            target.unlink(missing_ok=True)
+
+    def test_alternate_manifest_inside_tree_is_rejected(self):
+        target = ROOT / "alternate-source-manifest.txt"
+        self.assertFalse(target.exists())
+        result = subprocess.run(
+            ["bash", "scripts/update_source_manifest.sh", str(target)],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("outside the repository", result.stderr)
+        self.assertFalse(target.exists())
+
     def test_source_archive_excludes_runtime_and_binary_artifacts(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             archive = Path(temporary) / "oasis-source.tar.gz"
@@ -58,13 +120,16 @@ class SourcePackageTests(unittest.TestCase):
             with tarfile.open(archive, "r:gz") as bundle:
                 names = bundle.getnames()
 
+            manifest_name = f"{ROOT.name}/SOURCE_SHA256SUMS.txt"
+            self.assertIn(manifest_name, names)
+
             forbidden_suffixes = (
                 ".a", ".o", ".so", ".pem", ".crt", ".pcap",
                 ".pcapng", ".log", ".pid", ".pyc",
             )
             forbidden_parts = {
                 ".deps", ".git", ".local-deps", ".vscode", "auth",
-                "bin", "results", "tls", "__pycache__",
+                "bin", "results", "tls", "__pycache__", "node_modules",
             }
             for name in names:
                 path = Path(name)
@@ -95,12 +160,27 @@ class SourcePackageTests(unittest.TestCase):
                 with tarfile.open(archive, "r:gz") as bundle:
                     bundle.extractall(extracted)
                 packaged_root = Path(extracted) / ROOT.name
+                manifest_lines = (
+                    (packaged_root / "SOURCE_SHA256SUMS.txt")
+                    .read_text(encoding="ascii")
+                    .splitlines()
+                )
+                self.assertFalse(
+                    any(line.endswith("  ./SOURCE_SHA256SUMS.txt") for line in manifest_lines)
+                )
                 subprocess.run(
                     ["sha256sum", "-c", "SOURCE_SHA256SUMS.txt"],
                     cwd=packaged_root,
                     check=True,
                     capture_output=True,
                     text=True,
+                )
+                # Package tests must run with no retained cloud/paper evidence.
+                self.assertFalse((packaged_root / "results").exists())
+                subprocess.run(
+                    ["python3", "-m", "unittest", "discover", "-s", "tests",
+                     "-p", "test_complete_package.py", "-q"],
+                    cwd=packaged_root, check=True, capture_output=True, text=True,
                 )
 
 

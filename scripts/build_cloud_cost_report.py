@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -31,7 +33,7 @@ def integer_value(value: object, field: str) -> int:
         raise ValueError(f"{field} must be a non-negative integer")
     try:
         number = int(value)
-    except (TypeError, ValueError) as error:
+    except (TypeError, ValueError, OverflowError) as error:
         raise ValueError(f"{field} must be a non-negative integer") from error
     if number < 0 or str(number) != str(value):
         raise ValueError(f"{field} must be a non-negative integer")
@@ -46,7 +48,7 @@ def require_text(container: dict[str, Any], field: str, context: str) -> str:
 
 
 def require_utc_timestamp(value: str, context: str) -> str:
-    if not value.endswith("Z"):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z", value):
         raise ValueError(f"{context} must be an ISO-8601 UTC timestamp ending in Z")
     try:
         datetime.fromisoformat(value[:-1] + "+00:00")
@@ -67,6 +69,8 @@ def priced_line(
     region = require_text(row, "region", context)
     description = require_text(row, "description", context)
     subtotal = quantity * unit_price
+    if any(not math.isfinite(float(number)) for number in (quantity, unit_price, subtotal)):
+        raise ValueError(f"{context} exceeds finite report precision")
     return {
         "campaign_id": campaign_id,
         "category": category,
@@ -80,6 +84,8 @@ def priced_line(
 
 
 def build_report(payload: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ValueError("cost input must be an object")
     if payload.get("schema") != INPUT_SCHEMA:
         raise ValueError(f"expected schema {INPUT_SCHEMA}")
     if payload.get("template") is True:
@@ -120,6 +126,9 @@ def build_report(payload: dict[str, Any]) -> dict[str, Any]:
         failed = integer_value(
             campaign.get("failed_runs"), f"{campaign_id}.failed_runs"
         )
+        pilots = integer_value(
+            campaign.get("pilot_runs", 0), f"{campaign_id}.pilot_runs"
+        )
         campaign_lines = []
         for category in CATEGORIES:
             rows = campaign.get(category)
@@ -128,13 +137,14 @@ def build_report(payload: dict[str, Any]) -> dict[str, Any]:
                     f"{campaign_id}.{category} must contain at least one "
                     "measured line item (zero quantity is allowed)"
                 )
-            campaign_lines.extend(
-                priced_line(campaign_id, category, row, row_index)
-                for row_index, row in enumerate(rows)
-                if isinstance(row, dict)
-            )
-            if len([row for row in campaign_lines if row["category"] == category]) == 0:
-                raise ValueError(f"{campaign_id}.{category} has no valid line item")
+            for row_index, row in enumerate(rows):
+                if not isinstance(row, dict):
+                    raise ValueError(
+                        f"{campaign_id}.{category}[{row_index}] must be an object"
+                    )
+                campaign_lines.append(priced_line(
+                    campaign_id, category, row, row_index
+                ))
         line_items.extend(campaign_lines)
         by_category = {
             category: sum(
@@ -149,7 +159,8 @@ def build_report(payload: dict[str, Any]) -> dict[str, Any]:
             "measured_runs": measured,
             "warmup_runs": warmups,
             "failed_runs": failed,
-            "attempted_runs": measured + warmups + failed,
+            "pilot_runs": pilots,
+            "attempted_runs": measured + warmups + failed + pilots,
             "compute_usd": float(by_category["compute"]),
             "storage_usd": float(by_category["storage"]),
             "data_transfer_usd": float(by_category["data_transfer"]),
@@ -188,6 +199,7 @@ def build_report(payload: dict[str, Any]) -> dict[str, Any]:
             "failed_runs": sum(
                 row["failed_runs"] for row in campaign_summaries
             ),
+            "pilot_runs": sum(row["pilot_runs"] for row in campaign_summaries),
         },
     }
 
@@ -199,14 +211,14 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"Pricing source: {report['pricing_source_url']}",
         f"Pricing retrieved at: `{report['pricing_retrieved_at_utc']}`",
         "",
-        "| Campaign | Route | Measured | Warm-up | Failed | Compute (USD) | Storage (USD) | Transfer (USD) | Total (USD) |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Campaign | Route | Measured | Warm-up | Failed | Pilot | Compute (USD) | Storage (USD) | Transfer (USD) | Total (USD) |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in report["campaigns"]:
         lines.append(
             f"| {row['campaign_id']} | {row['route']} | "
             f"{row['measured_runs']} | {row['warmup_runs']} | "
-            f"{row['failed_runs']} | {row['compute_usd']:.6f} | "
+            f"{row['failed_runs']} | {row.get('pilot_runs', 0)} | {row['compute_usd']:.6f} | "
             f"{row['storage_usd']:.6f} | "
             f"{row['data_transfer_usd']:.6f} | {row['total_usd']:.6f} |"
         )
@@ -218,6 +230,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- Measured runs: {totals['measured_runs']}",
         f"- Warm-up runs: {totals['warmup_runs']}",
         f"- Failed runs: {totals['failed_runs']}",
+        f"- Pilot runs: {totals.get('pilot_runs', 0)}",
         f"- Compute: USD {totals['compute_usd']:.6f}",
         f"- Storage: USD {totals['storage_usd']:.6f}",
         f"- Data transfer: USD {totals['data_transfer_usd']:.6f}",

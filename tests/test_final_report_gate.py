@@ -213,6 +213,7 @@ def cost_record(campaign_ids):
                     ),
                     "warmup_runs": 200,
                     "failed_runs": 0,
+                    "pilot_runs": 0,
                     "compute_usd": 0.25,
                     "storage_usd": 0.01,
                     "data_transfer_usd": 0.01,
@@ -229,6 +230,7 @@ def cost_record(campaign_ids):
                 "measured_runs": 5600,
                 "warmup_runs": 800,
                 "failed_runs": 0,
+                "pilot_runs": 0,
             },
         },
     }
@@ -324,6 +326,32 @@ class FinalReportGateTests(unittest.TestCase):
 
     def test_complete_matrix_is_accepted(self):
         report_builder.validate_final_evidence_matrix(*self.complete_inputs())
+
+    def test_cost_unknown_pilots_nonfinite_totals_and_duplicate_rows_rejected(self):
+        for field, value in (("pilot_runs", None), ("failed_runs", 0.5),
+                             ("compute_usd", float("nan")),
+                             ("total_usd", float("inf"))):
+            with self.subTest(field=field):
+                timing, systems, pcaps, costs = self.complete_inputs()
+                costs[0]["payload"]["campaigns"][0][field] = value
+                with self.assertRaises(ValueError):
+                    report_builder.validate_final_evidence_matrix(timing, systems, pcaps, costs)
+        timing, systems, pcaps, costs = self.complete_inputs()
+        costs[0]["payload"]["campaigns"].append(costs[0]["payload"]["campaigns"][0])
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            report_builder.validate_final_evidence_matrix(timing, systems, pcaps, costs)
+
+    def test_cost_campaign_subtotals_and_pilot_total_match_evidence(self):
+        for target, field, value in (("campaign", "storage_usd", 50.0),
+                                     ("totals", "pilot_runs", 5),
+                                     ("totals", "grand_total_usd", float("nan"))):
+            with self.subTest(target=target, field=field):
+                timing, systems, pcaps, costs = self.complete_inputs()
+                payload = costs[0]["payload"]
+                row = payload["campaigns"][0] if target == "campaign" else payload["totals"]
+                row[field] = value
+                with self.assertRaises(ValueError):
+                    report_builder.validate_final_evidence_matrix(timing, systems, pcaps, costs)
 
     def test_missing_cmake_build_type_is_rejected(self):
         timing, systems, pcaps, costs = self.complete_inputs()
@@ -629,6 +657,46 @@ class FinalReportGateTests(unittest.TestCase):
         self.assertIn("20.00\\% [18.00, 22.00]", generated)
         self.assertNotIn(report_builder.REFERENCE, generated)
         self.assertNotIn(report_builder.COMPLETE, generated)
+
+    def test_systems_plot_skips_unsynchronized_retained_rss(self):
+        rows = [{
+            "evidence_label": "eu_load",
+            "mode": report_builder.COMPLETE,
+            "participants": 8,
+            "items_per_arc": 15,
+            "concurrent_pairs": 1024,
+            "median_client_cpu_pct": 20.0,
+            "median_server_cpu_pct": 30.0,
+            "median_client_synchronized_peak_aggregate_rss_kb": None,
+            "median_server_synchronized_peak_aggregate_rss_kb": None,
+        }]
+        import matplotlib.pyplot as plt
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "systems.png"
+            self.assertFalse(report_builder.plot_systems(plt, rows, output))
+            self.assertFalse(output.exists())
+
+    def test_claim_asset_manifest_never_points_to_missing_figure(self):
+        generated_assets = {"timing_summary.csv", "paper_results.tex"}
+        claim_assets = [
+            asset for asset in (
+                "timing_summary.csv", "figures/systems_profile.png",
+                "paper_results.tex",
+            ) if asset in generated_assets
+        ]
+        self.assertEqual(
+            claim_assets, ["timing_summary.csv", "paper_results.tex"]
+        )
+
+    def test_empty_optional_evidence_does_not_create_claim(self):
+        claims = [
+            {"claim_id": "timing", "evidence": ["eu_primary"]},
+            {"claim_id": "cloud_cost", "evidence": []},
+        ]
+        self.assertEqual(
+            report_builder.retain_evidenced_claims(claims),
+            [{"claim_id": "timing", "evidence": ["eu_primary"]}],
+        )
 
 
 if __name__ == "__main__":

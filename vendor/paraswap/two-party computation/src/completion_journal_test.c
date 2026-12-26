@@ -59,6 +59,9 @@ int main(void) {
   uint8_t done[BENCH_COMPLETION_FRAME_BYTES];
   uint8_t conflict[BENCH_COMPLETION_FRAME_BYTES];
   uint8_t loaded[BENCH_COMPLETION_FRAME_BYTES];
+  const uint64_t now = 100;
+  const uint64_t expiry = 101;
+  uint64_t loaded_expiry;
   int status = 1;
   memset(sid, 0x11, sizeof(sid));
   memset(other_sid, 0x12, sizeof(other_sid));
@@ -75,18 +78,20 @@ int main(void) {
   if (descriptors_before<0) goto cleanup;
   fail_sync=1;
   for (unsigned attempt=0;attempt<16;attempt++)
-    if (bench_completion_journal_store(directory,done,sizeof(done))==RLC_OK)
+    if (bench_completion_journal_store(directory, done, sizeof(done), expiry, now) == RLC_OK)
       goto cleanup;
   fail_sync=0;
   if (descriptor_count()!=descriptors_before ||
-      bench_completion_journal_load(directory,7,99,sid,digest,loaded)==RLC_OK)
+      bench_completion_journal_load(directory, 7, 99, sid, digest, now,
+                                    loaded, &loaded_expiry) == RLC_OK)
     goto cleanup;
 
   /* A visible link is not a durable completion until directory fsync succeeds. */
   fail_directory_sync=1;
   for (unsigned attempt=0;attempt<16;attempt++) {
-    if (bench_completion_journal_store(directory,done,sizeof(done))==RLC_OK ||
-        bench_completion_journal_load(directory,7,99,sid,digest,loaded)!=RLC_OK ||
+    if (bench_completion_journal_store(directory, done, sizeof(done), expiry, now) == RLC_OK ||
+        bench_completion_journal_load(directory, 7, 99, sid, digest, now,
+                                      loaded, &loaded_expiry) != RLC_OK ||
         memcmp(done,loaded,sizeof(done))!=0)
       goto cleanup;
   }
@@ -95,37 +100,45 @@ int main(void) {
   fail_directory_sync=0;
 
   if (bench_completion_journal_prepare(directory) != RLC_OK ||
-      bench_completion_journal_store(directory, done, sizeof(done)) != RLC_OK ||
-      bench_completion_journal_store(directory, done, sizeof(done)) != RLC_OK ||
-      bench_completion_journal_load(directory, 7, 99, sid, digest, loaded) !=
-          RLC_OK ||
+      bench_completion_journal_store(directory, done, sizeof(done), expiry, now) != RLC_OK ||
+      bench_completion_journal_store(directory, done, sizeof(done), expiry, now) != RLC_OK ||
+      bench_completion_journal_load(directory, 7, 99, sid, digest, now,
+                                    loaded, &loaded_expiry) != RLC_OK ||
+      loaded_expiry != expiry ||
       memcmp(done, loaded, sizeof(done)) != 0 ||
+      bench_completion_journal_load(directory, 7, 99, sid, digest, expiry,
+                                    loaded, &loaded_expiry) == RLC_OK ||
+      bench_completion_journal_store(directory, done, sizeof(done), expiry + 1,
+                                     now) == RLC_OK ||
+      bench_completion_journal_store(directory, done, sizeof(done), expiry + 1,
+                                     expiry) == RLC_OK ||
       bench_completion_journal_load(directory, 7, 99, sid, other_digest,
-                                    loaded) == RLC_OK ||
+                                    now, loaded, &loaded_expiry) == RLC_OK ||
       bench_completion_journal_load(directory, 7, 99, other_sid, digest,
-                                    loaded) == RLC_OK ||
-      bench_completion_journal_load(directory, 8, 99, sid, digest, loaded) ==
-          RLC_OK ||
-      bench_completion_journal_store(directory, conflict, sizeof(conflict)) ==
-          RLC_OK ||
-      bench_completion_journal_store(directory, done, sizeof(done) - 1) ==
-          RLC_OK) {
+                                    now, loaded, &loaded_expiry) == RLC_OK ||
+      bench_completion_journal_load(directory, 8, 99, sid, digest,
+                                    now, loaded, &loaded_expiry) == RLC_OK ||
+      bench_completion_journal_store(directory, conflict, sizeof(conflict),
+                                     expiry, now) == RLC_OK ||
+      bench_completion_journal_store(directory, done, sizeof(done) - 1,
+                                     expiry, now) == RLC_OK) {
     goto cleanup;
   }
   /* Same session/digest but a different item count is not an idempotent DONE. */
   memcpy(conflict, done, sizeof(conflict));
   bench_write_header_sid(conflict, BENCH_MSG_DONE, 6, 7, 0, 99, sid);
-  if (bench_completion_journal_store(directory, conflict, sizeof(conflict)) == RLC_OK ||
-      bench_completion_journal_load(directory, 7, 99, sid, digest, loaded) != RLC_OK ||
+  if (bench_completion_journal_store(directory, conflict, sizeof(conflict), expiry, now) == RLC_OK ||
+      bench_completion_journal_load(directory, 7, 99, sid, digest, now,
+                                    loaded, &loaded_expiry) != RLC_OK ||
       memcmp(done, loaded, sizeof(done)) != 0) goto cleanup;
   bench_write_header_sid(done, BENCH_MSG_ABORT, 5, 7, 0, 99, sid);
   memcpy(done + BENCH_HEADER_SIZE, digest, sizeof(digest));
-  if (bench_completion_journal_store(directory, done, sizeof(done)) == RLC_OK)
+  if (bench_completion_journal_store(directory, done, sizeof(done), expiry, now) == RLC_OK)
     goto cleanup;
 
   printf("COMPLETION_JOURNAL_TEST atomic=pass idempotent=pass "
          "mismatch=reject conflict=reject fsync_failure=reject "
-         "directory_sync_retry=pass fd_leak=none\n");
+         "directory_sync_retry=pass expiry=reject deadline_extension=reject fd_leak=none\n");
   status = 0;
 
 cleanup:

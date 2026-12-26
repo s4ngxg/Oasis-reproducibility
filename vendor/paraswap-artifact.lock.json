@@ -23,7 +23,7 @@
     },
     "vendor/paraswap/two-party computation/src/CMakeLists.txt": {
       "upstream_sha256": "5b7eb12a4a184af24b2a4b7d933684cfa5140933e4209203bea6e1d6c74b3245",
-      "integrated_sha256": "72e98d4ebf3072253db2cb219a825079a961a2ab5f0c2c86e7d0f7412af790fa",
+      "integrated_sha256": "cbdf1949756899d2f9a6fb67ea9613cfee8b1f8e87a46637b1b40b38c9228b2c",
       "purpose": "retain reference targets and add separately named OASIS adapter, gateway, profiling, and test targets"
     },
     "vendor/paraswap/two-party computation/src/util.c": {

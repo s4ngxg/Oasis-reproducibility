@@ -28,6 +28,7 @@ if [[ ! -f "$EVIDENCE/SHA256SUMS.txt" ]]; then
   echo "error: missing evidence checksum manifest" >&2
   exit 1
 fi
+(cd "$EVIDENCE" && sha256sum -c SHA256SUMS.txt >/dev/null)
 
 if find "$EVIDENCE" -type f \( -name '*.pem' -o -name '*.crt' -o -name '*.key' -o -name '*.log' -o -name '*.pid' \) | grep -q .; then
   echo "error: evidence directory contains credential or runtime files" >&2

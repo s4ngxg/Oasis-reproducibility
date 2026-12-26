@@ -17,6 +17,8 @@ ARGS=(
   --io-timeout-seconds "${IO_TIMEOUT_SECONDS:-600}"
   --listen-backlog "${LISTEN_BACKLOG:-4096}"
   --session-cache-capacity "${SESSION_CACHE_CAPACITY:-65536}"
+  --replay-retention-capacity "${REPLAY_RETENTION_CAPACITY:-262144}"
+  --replay-retention-seconds "${REPLAY_RETENTION_SECONDS:-3600}"
   --replay-journal "${REPLAY_JOURNAL:-$ROOT/results/cloud/server/replay-journal}"
   --inject-bad-partials "${INJECT_BAD_PARTIALS:-0}"
   --inject-bad-openings "${INJECT_BAD_OPENINGS:-0}"

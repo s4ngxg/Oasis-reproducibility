@@ -46,6 +46,7 @@ add_executable(preswap_client
 target_link_libraries(preswap_client ${EC_TOOLKIT} ${PARI} ${GMP} ${ZMQ} Threads::Threads)
 add_executable(preswap_server
   preswap_server_v4.c
+  phase_journal.c
   batch_verifier.c
   preswap_common.c
   preswap_joint.c
@@ -53,7 +54,7 @@ add_executable(preswap_server
   util.c
 )
 target_link_libraries(preswap_server ${EC_TOOLKIT} ${PARI} ${GMP} ${ZMQ} Threads::Threads)
-add_executable(worker_assignment_test worker_assignment_test.c batch_verifier.c
+add_executable(worker_assignment_test worker_assignment_test.c phase_journal.c batch_verifier.c
   preswap_common.c preswap_joint.c transport_auth.c host_handoff.c util.c)
 target_link_libraries(worker_assignment_test ${EC_TOOLKIT} ${PARI} ${GMP} ${ZMQ} Threads::Threads)
 add_executable(preswap_gateway
@@ -65,6 +66,9 @@ add_executable(preswap_gateway
   util.c
 )
 target_link_libraries(preswap_gateway ${EC_TOOLKIT} ${PARI} ${GMP} ${ZMQ} Threads::Threads)
+add_executable(gateway_replay_test gateway_replay_test.c completion_journal.c
+  preswap_common.c preswap_joint.c transport_auth.c host_handoff.c util.c)
+target_link_libraries(gateway_replay_test ${EC_TOOLKIT} ${PARI} ${GMP} ${ZMQ} Threads::Threads)
 add_executable(preswap_client_allocation_profile
   preswap_client_v4.c
   batch_verifier.c
@@ -78,6 +82,7 @@ target_compile_definitions(preswap_client_allocation_profile PRIVATE BENCH_ALLOC
 target_link_libraries(preswap_client_allocation_profile ${EC_TOOLKIT} ${PARI} ${GMP} ${ZMQ} Threads::Threads)
 add_executable(preswap_server_allocation_profile
   preswap_server_v4.c
+  phase_journal.c
   batch_verifier.c
   preswap_common.c
   preswap_joint.c
@@ -105,6 +110,13 @@ add_executable(joint_presign_test
   util.c
 )
 target_link_libraries(joint_presign_test ${EC_TOOLKIT} ${PARI} ${GMP} ${ZMQ})
+add_executable(slas_verifier_benchmark
+  slas_verifier_benchmark.c slas_sritl.c batch_verifier.c preswap_common.c preswap_joint.c
+  host_handoff.c util.c)
+target_link_libraries(slas_verifier_benchmark ${EC_TOOLKIT} ${PARI} ${GMP} ${ZMQ})
+add_executable(slas_swap_lock slas_swap_lock.c slas_sritl.c preswap_common.c
+  preswap_joint.c transport_auth.c host_handoff.c util.c)
+target_link_libraries(slas_swap_lock ${EC_TOOLKIT} ${PARI} ${GMP} ${ZMQ} Threads::Threads)
 add_executable(completion_journal_test
   completion_journal_test.c
   completion_journal.c
@@ -113,6 +125,8 @@ add_executable(completion_journal_test
 )
 target_link_libraries(completion_journal_test ${EC_TOOLKIT} ${PARI} ${GMP} ${ZMQ})
 target_link_options(completion_journal_test PRIVATE "-Wl,--wrap=fsync")
+add_executable(phase_journal_test phase_journal_test.c phase_journal.c)
+target_link_options(phase_journal_test PRIVATE "-Wl,--wrap=fsync")
 
 foreach(HOST_TARGET preswap_client preswap_server preswap_gateway
     preswap_client_allocation_profile preswap_server_allocation_profile

@@ -54,6 +54,13 @@ COMPARISONS = {
         "phase-coalesced-batch-verification",
         "batch-joint-presigning-batch-verification",
     ),
+    "overlapped_independent_vs_reference": (
+        "reference-itemwise", "overlapped-independent-itemwise"
+    ),
+    "complete_method_vs_overlapped_independent": (
+        "overlapped-independent-itemwise",
+        "batch-joint-presigning-batch-verification",
+    ),
 }
 
 SCIENTIFIC_HYPOTHESES = {
@@ -83,6 +90,29 @@ def jain_fairness(values: list[float]) -> float:
 def complete_counter_sum(values):
     values = list(values)
     return None if not values or any(value is None for value in values) else sum(values)
+
+
+def synchronized_peak_rss(row: dict[str, object]) -> int | None:
+    """Return only an explicitly validated same-snapshot RSS value."""
+    for source in (row, row.get("process_profile")):
+        if not isinstance(source, dict) or source.get("rss_measurement") != \
+                "synchronized-aggregate-snapshot" or \
+                source.get("rss_sampling_complete") is not True:
+            continue
+        explicit = source.get("synchronized_peak_aggregate_rss_kb")
+        if explicit is not None:
+            value = int(explicit)
+            return value if value > 0 else None
+    return None
+
+
+def format_synchronized_rss(row: dict[str, object]) -> str:
+    """Format only same-snapshot RSS; legacy peak sums are intentionally omitted."""
+    client = row.get("median_client_synchronized_peak_aggregate_rss_kb")
+    server = row.get("median_server_synchronized_peak_aggregate_rss_kb")
+    if client is None or server is None:
+        return "N/A"
+    return f"{float(client):.0f}/{float(server):.0f}"
 
 
 def bootstrap_seed(*fields: object) -> int:
@@ -464,7 +494,7 @@ def validate_audit(client_row: dict[str, object], server_row: dict[str, object])
                     f"verifier batch-digest mismatch for "
                     f"{sample_key(client_row)} pair={pair_id}"
                 )
-    if mode == "reference-itemwise":
+    if mode in {"reference-itemwise", "overlapped-independent-itemwise"}:
         expected_client_sent = 3 * p * expected_items
         expected_client_received = p * (2 * expected_items + 1)
         expected_server_sent = expected_client_received
@@ -711,9 +741,10 @@ def render_markdown(report: dict[str, object]) -> str:
             "## Systems profile",
             "",
             "Client/server values are separated by `/`. Scheduler wait is Linux run-queue wait reported by `/proc/self/schedstat`, normalized per concurrent pair.",
+            "RSS is a same-snapshot aggregate endpoint sample; `N/A` means the retained evidence did not record synchronized RSS.",
             "N/A means the cgroup counter was unavailable or reset during at least one measured interval; it does not mean zero throttling.",
             "",
-        "| n | k | p | Configuration | Process CPU (%) | CPU seconds (client/server) | Host CPU (%) | CPU steal (%) | Cgroup throttle periods | Peak RSS sum (KiB) | Scheduler wait/pair (ms) | Context switches | Run queue P50/Max | Interface traffic (Mbps) | Host TCP counter delta/retrans |",
+        "| n | k | p | Configuration | Process CPU (%) | CPU seconds (client/server) | Host CPU (%) | CPU steal (%) | Cgroup throttle periods | Synchronized peak RSS (KiB) | Scheduler wait/pair (ms) | Context switches | Run queue P50/Max | Interface traffic (Mbps) | Host TCP counter delta/retrans |",
         "|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
     )
@@ -726,7 +757,7 @@ def render_markdown(report: dict[str, object]) -> str:
             f"{row['median_client_host_cpu_pct']:.2f}/{row['median_server_host_cpu_pct']:.2f} | "
             f"{row['median_client_host_cpu_steal_pct']:.3f}/{row['median_server_host_cpu_steal_pct']:.3f} | "
             f"{display_counter(row['total_client_cgroup_throttled_periods'])}/{display_counter(row['total_server_cgroup_throttled_periods'])} | "
-            f"{row['median_client_process_peak_rss_sum_kb']:.0f}/{row['median_server_process_peak_rss_sum_kb']:.0f} | "
+            f"{format_synchronized_rss(row)} | "
             f"{row['median_client_scheduler_wait_ms_per_pair']:.3f}/{row['median_server_scheduler_wait_ms_per_pair']:.3f} | "
             f"{row['median_client_context_switches']:.0f}/{row['median_server_context_switches']:.0f} | "
             f"{row['median_client_run_queue_depth']:.1f}/{row['median_client_max_run_queue_depth']:.0f}"
@@ -841,15 +872,7 @@ def render_markdown(report: dict[str, object]) -> str:
     return "\n".join(lines)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("client", type=Path)
-    parser.add_argument("server", type=Path)
-    parser.add_argument("--json-out", type=Path, required=True)
-    parser.add_argument("--md-out", type=Path, required=True)
-    args = parser.parse_args()
-    client = json.loads(args.client.read_text(encoding="utf-8"))
-    server = json.loads(args.server.read_text(encoding="utf-8"))
+def validate_timing_pair(client: dict, server: dict) -> None:
     validate_role(client, "client")
     validate_role(server, "server")
     for field in (
@@ -883,6 +906,18 @@ def main() -> int:
         client["samples"], client["modes"],
         str(client["campaign_id"]), str(client["route"]),
     )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("client", type=Path)
+    parser.add_argument("server", type=Path)
+    parser.add_argument("--json-out", type=Path, required=True)
+    parser.add_argument("--md-out", type=Path, required=True)
+    args = parser.parse_args()
+    client = json.loads(args.client.read_text(encoding="utf-8"))
+    server = json.loads(args.server.read_text(encoding="utf-8"))
+    validate_timing_pair(client, server)
 
     grouped: dict[tuple[int, int, str], list[dict[str, object]]] = defaultdict(list)
     grouped_server: dict[tuple[int, int, str], list[dict[str, object]]] = defaultdict(list)
@@ -1079,6 +1114,40 @@ def main() -> int:
                 "median_server_process_peak_rss_sum_kb": statistics.median(
                     int(server_by_trial[int(row["trial"])]["sum_process_peak_rss_kb"])
                     for row in rows
+                ),
+                "median_client_synchronized_peak_aggregate_rss_kb": (
+                    statistics.median(
+                        value for value in
+                        (synchronized_peak_rss(row) for row in rows)
+                        if value is not None
+                    )
+                    if all(synchronized_peak_rss(row) is not None for row in rows)
+                    else None
+                ),
+                "median_server_synchronized_peak_aggregate_rss_kb": (
+                    statistics.median(
+                        value for value in (
+                            synchronized_peak_rss(
+                                server_by_trial[int(row["trial"])]
+                            )
+                            for row in rows
+                        )
+                        if value is not None
+                    )
+                    if all(
+                        synchronized_peak_rss(server_by_trial[int(row["trial"])]) is not None
+                        for row in rows
+                    )
+                    else None
+                ),
+                "rss_measurement": (
+                    "synchronized-aggregate-snapshot"
+                    if all(synchronized_peak_rss(row) is not None for row in rows)
+                    and all(
+                        synchronized_peak_rss(server_by_trial[int(row["trial"])]) is not None
+                        for row in rows
+                    )
+                    else "unavailable-for-sequential-rss-evidence"
                 ),
                 "median_client_voluntary_context_switches": statistics.median(
                     int(row["voluntary_context_switches"]) for row in rows
@@ -1401,13 +1470,13 @@ def main() -> int:
         "summary": summary,
         "paired_effects": effects,
         "integrity": {
-            "matched_samples": len(client_rows),
+            "matched_samples": len(client["samples"]),
             "verifier_fallbacks": sum(
                 int(row["verifier_fallbacks"]) for row in client["samples"]
             ) + sum(
                 int(row["verifier_fallbacks"]) for row in server["samples"]
             ),
-            "protocol_source_sha256": client_source,
+            "protocol_source_sha256": client["environment"]["protocol_source_sha256"],
             "client_binary_sha256": client["environment"]["binary_sha256"],
             "server_binary_sha256": server["environment"]["binary_sha256"],
             "initiator_public_key_sha256": client["transport_security"][

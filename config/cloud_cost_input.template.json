@@ -13,7 +13,8 @@
       "route": "eu_to_us",
       "measured_runs": 0,
       "warmup_runs": 0,
-      "failed_runs": 0,
+      "failed_runs": null,
+      "pilot_runs": null,
       "compute": [
         {
           "region": "eu-central-1",

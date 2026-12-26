@@ -686,7 +686,8 @@ int main(int argc, char **argv) {
 
   memset(&result, 0, sizeof(result));
   bob_state_null(state);
-  if (bench_parse_options(argc, argv, &options) != RLC_OK || init() != RLC_OK) {
+  if (bench_parse_options(argc, argv, &options) != RLC_OK ||
+      options.mode == BENCH_MODE_OVERLAPPED_ITEMWISE || init() != RLC_OK) {
     return 1;
   }
   context = zmq_ctx_new();

@@ -67,7 +67,7 @@ def crypto_tool(action, count, first_fd, second_fd, expect_success=True):
 
 
 @contextlib.contextmanager
-def prepared_pair(n, arc, mode, public_fd, seed, execution):
+def prepared_pair(n, arc, mode, public_fd, seed, execution, *, message_digests_fd=None):
     """Retain admitted keys and registry without starting network Pre-swap.
 
     Descriptors are borrowed only inside this context. A coordinator can enter
@@ -96,7 +96,8 @@ def prepared_pair(n, arc, mode, public_fd, seed, execution):
         # Keep producer descriptors writable for cleanup; only sealed copies are imported.
         with memory_file("client-bundle",os.pread(client_public,20000,0),sealed=True) as cb, \
          memory_file("server-bundle",os.pread(server_public,20000,0),sealed=True) as sb:
-            registry=prepare_registry(n,arc,mode,public_fd,seed,execution,client_key,cb,sb)
+            registry=prepare_registry(n,arc,mode,public_fd,seed,execution,client_key,cb,sb,
+                                      message_digests_fd=message_digests_fd)
             yield client_key,server_key,cb,sb,registry
 
 
@@ -508,10 +509,11 @@ def _ordered_all_vtd_pair(n,arc,mode,public_fd,output_fd,seed,execution,ck,sk,cb
         return measured
 
 
-def _pair_options(n,arc,mode,public_fd,seed,execution,client_public,server_public):
+def _pair_options(n,arc,mode,public_fd,seed,execution,client_public,server_public,
+                  message_digests_fd=None):
     # Native IPC has no WAN timing interpretation.
     port = 20000 + os.getpid() % 30000
-    return [
+    options = [
         "--mode", mode, "--count", str(2*n-1), "--context-participants", str(n),
         "--context-seed-hex", seed, "--pair-id", str(arc),
         "--context-arc-index", str(arc+1), "--execution-id", str(execution),
@@ -522,14 +524,20 @@ def _pair_options(n,arc,mode,public_fd,seed,execution,client_public,server_publi
         "--host-server-keys-fd",str(server_public),
         "--context-epoch","1",
     ]
+    if message_digests_fd is not None:
+        options.extend(("--host-message-digests", f"/proc/self/fd/{message_digests_fd}"))
+    return options
 
 
-def prepare_registry(n,arc,mode,public_fd,seed,execution,client_key,client_public,server_public):
+def prepare_registry(n,arc,mode,public_fd,seed,execution,client_key,client_public,server_public,
+                     *, message_digests_fd=None):
     with memory_file("prepared-registry") as output:
-        common=_pair_options(n,arc,mode,public_fd,seed,execution,client_public,server_public)
+        common=_pair_options(n,arc,mode,public_fd,seed,execution,client_public,server_public,
+                             message_digests_fd)
+        inherited = () if message_digests_fd is None else (message_digests_fd,)
         result=subprocess.run([str(TPC/"bin/host_cycle_tool"),"prepare-registry",*common,
             "--host-address-keys-fd",str(client_key),"--host-output-fd",str(output)],
-            pass_fds=(public_fd,client_key,client_public,server_public,output),
+            pass_fds=(public_fd,client_key,client_public,server_public,output,*inherited),
             capture_output=True,timeout=60)
         if result.returncode:
             raise RuntimeError("native registry preparation failed")
@@ -563,17 +571,20 @@ def validate_registry_handoff(registry,handoff):
 def _run_pair(n, arc, mode, public_fd, output_fd, seed, execution,
               client_key, server_key, client_public, server_public, fault=False,
               expect_reject=False,export_deadline_ns=None,expect_expired=False,registry=None,
-              io_timeout_ms=3000,completion_ack_timeout_ms=1000,process_timeout_seconds=60):
+              io_timeout_ms=3000,completion_ack_timeout_ms=1000,process_timeout_seconds=60,
+              message_digests_fd=None):
     if not (0<io_timeout_ms<=2147483647 and 0<completion_ack_timeout_ms<=2147483647
             and process_timeout_seconds>0):
         raise ValueError("invalid native process or I/O timeout")
-    common=_pair_options(n,arc,mode,public_fd,seed,execution,client_public,server_public)
+    common=_pair_options(n,arc,mode,public_fd,seed,execution,client_public,server_public,
+                         message_digests_fd)
+    inherited = () if message_digests_fd is None else (message_digests_fd,)
     common[common.index("--io-timeout-ms")+1]=str(io_timeout_ms)
     common[common.index("--completion-ack-timeout-ms")+1]=str(completion_ack_timeout_ms)
     server = subprocess.Popen(
         [str(TPC / "bin/preswap_server"), *common, "--host-address-keys-fd", str(server_key)], cwd=TPC,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        pass_fds=(public_fd, server_key, client_public,server_public),
+        pass_fds=(public_fd, server_key, client_public,server_public,*inherited),
     )
     try:
         args = [str(TPC / "bin/preswap_client"), *common,
@@ -585,7 +596,8 @@ def _run_pair(n, arc, mode, public_fd, output_fd, seed, execution,
         if fault:
             args.append("--inject-bad-final")
         client = subprocess.run(
-            args, cwd=TPC, pass_fds=(public_fd, output_fd, client_key, server_public,client_public),
+            args, cwd=TPC, pass_fds=(
+                public_fd, output_fd, client_key, server_public, client_public, *inherited),
             capture_output=True, text=True, timeout=process_timeout_seconds,
         )
         server.communicate(timeout=process_timeout_seconds)

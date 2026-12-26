@@ -35,6 +35,10 @@ do
   fi
 done
 
+(cd "$ROOT" && sha256sum -c SOURCE_SHA256SUMS.txt >/dev/null)
+(cd "$ROOT/results/cloud-evidence" && sha256sum -c SHA256SUMS.txt >/dev/null)
+(cd "$ROOT/results/paper-assets" && sha256sum -c SHA256SUMS.txt >/dev/null)
+
 mkdir -p "$(dirname "$OUTPUT")"
 TEMPORARY=$(mktemp "$OUTPUT.tmp.XXXXXXXX")
 trap 'rm -f -- "$TEMPORARY"' EXIT
@@ -44,19 +48,32 @@ tar \
   --exclude="$BASE/.deps" \
   --exclude="$BASE/auth" \
   --exclude="$BASE/tls" \
+  --exclude='phase-journal' \
+  --exclude='completion-journal' \
+  --exclude='replay-journal' \
+  --exclude='*.phase' --exclude='*.phase.pending' \
+  --exclude='*.journal' --exclude='*.journal.pending' \
+  --exclude='*.secret' --exclude='*.secret.pending' \
+  --exclude='*.done' --exclude='*.done.pending' \
+  --exclude='*.journal.tmp.*' --exclude='*.done.tmp.*' \
   --exclude="$BASE/vendor/paraswap/two-party computation/.local-deps" \
   --exclude="$BASE/vendor/paraswap/two-party computation/build-*" \
   --exclude="$BASE/vendor/paraswap/two-party computation/bin" \
   --exclude="$BASE/vendor/oasis-linear/build" \
   --exclude="$BASE/vendor/oasis-linear/bin" \
   --exclude='__pycache__' \
+  --exclude='node_modules' \
   --exclude='*.pyc' \
+  --exclude="$BASE/results/**.log" \
+  --exclude="$BASE/results/**.pid" \
+  --exclude="$BASE/results/**.phase" \
+  --exclude="$BASE/results/**.phase.pending" \
   --sort=name \
   --mtime="@$SOURCE_DATE_EPOCH" \
   --owner=0 --group=0 --numeric-owner \
   -czf "$TEMPORARY" -C "$PARENT" "$BASE"
 
-if tar -tzf "$TEMPORARY" | grep -E '\.(pem|crt|log|pid|pyc)$' >/dev/null; then
+if tar -tzf "$TEMPORARY" | grep -E '\.(pem|crt|log|pid|pyc|secret|journal|phase|done)(\.pending)?$|\.(journal|done)\.tmp\.|/(replay-journal|phase-journal|completion-journal)(/|$)' >/dev/null; then
   echo "error: complete archive contains forbidden runtime or credential files" >&2
   exit 1
 fi

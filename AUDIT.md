@@ -2,6 +2,13 @@
 
 ## Verdict
 
+For the current local audit and unresolved review obligations, see
+`docs/REVIEW_EXPERIMENT_AUDIT.md` (2026-10-05). Packaging and local correctness
+gates cover expiry-aware worker-journal retention, phase crash recovery and
+truthfully labeled memory telemetry. They do not establish new WAN performance
+or production-grade mid-phase gateway recovery. The deployment verdict and campaign notes below
+are historical validation records, not evidence for the current WAN results.
+
 The native ParaSwap Pre-swap campaign is ready for a controlled two-host cloud
 run. The exact client/server path has been exercised over TCP and accepted by
 the paired-result analyzer. This verdict applies to the source tree containing
@@ -152,7 +159,7 @@ The analyzer now rejects:
 - unauthenticated, profiler-contaminated, or fingerprint-mismatched timing data.
 
 The fixed final-evidence launcher runs every sequential profile through the same
-service port `9000` and accepts an explicit `BASE_PORT` deployment override
+service port `9300` and accepts an explicit `BASE_PORT` deployment override
 without changing its workload. All
 `p` pair connections share that port. At `p<=1024`, the runner enforces a
 minimum soft file-descriptor limit of 2304.

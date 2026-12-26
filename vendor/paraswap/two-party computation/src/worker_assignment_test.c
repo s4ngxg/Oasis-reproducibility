@@ -25,14 +25,30 @@ int main(void) {
     frame[BENCH_HEADER_SIZE+31]=1;
     int shutdown=0;
     if (zmq_send(send,frame,sizeof(frame),0)!=(int)sizeof(frame)) goto cleanup;
-    int result=receive_assignment(receive,&options,&shutdown);
+    int result=receive_assignment(receive,&options,0,&shutdown);
     if (participants[i]==3) {
       if (result!=RLC_OK || options.context_participants!=3 || options.count!=5 ||
           options.execution_id!=1 || shutdown) goto cleanup;
     } else if (result!=RLC_ERR || memcmp(&before,&options,sizeof(options)) || shutdown)
       goto cleanup;
   }
-  puts("worker assignment: malformed counts, overflow and unchanged context PASS");
+  for (int matches=0; matches<=1; matches++) {
+    uint8_t frame[BENCH_HEADER_SIZE];
+    bench_options_t options={0};
+    options.pair_id=2;
+    options.execution_id=77;
+    int shutdown=0;
+    bench_write_header(frame,BENCH_MSG_CLIENT_NONCE,1,2,0,matches?77:78);
+    if (zmq_send(send,frame,sizeof(frame),0)!=(int)sizeof(frame)) goto cleanup;
+    if (matches) {
+      bench_write_header(frame,BENCH_MSG_GATEWAY_SHUTDOWN,0,0,0,0);
+      if (zmq_send(send,frame,sizeof(frame),0)!=(int)sizeof(frame)) goto cleanup;
+    }
+    int result=receive_assignment(receive,&options,1,&shutdown);
+    if (matches ? result!=RLC_OK || !shutdown : result!=RLC_ERR || shutdown)
+      goto cleanup;
+  }
+  puts("worker assignment: malformed counts, unchanged context and stale frames PASS");
   status=0;
 cleanup:
   if (send) zmq_close(send);
